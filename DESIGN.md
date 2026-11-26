@@ -87,10 +87,14 @@ nvim-env/
 | `<leader>x` / `<Esc>` | 关闭 buffer / 清除搜索高亮 |
 | `<leader>u` | 撤销树（内置 `:Undotree`） |
 | `<leader>g*` | git 组（2 层起）：`gt` 状态；`<leader>cm` 提交记录；`<C-g>` lazygit（3 层） |
-| `<leader>rr/rs/rb` | 运行 / 停止 / 构建（2 层） |
-| `<leader>tt/tf/tc` | 最近测试 / 文件测试 / 覆盖率（2 层） |
-| F5/F6/F7/F8/F9, `<leader>dd/db/dr/dc/dl` | 调试（2 层） |
-| `gd` / `gh` / `gi` | 智能定义 / 悬停文档 / 实现（2 层） |
+| `<leader>rr/rs/rb` | 运行 / 停止 / 构建（2 层；输出在底部终端，窗口里 `q` 停止并关闭） |
+| `<leader>tt/tf/tc/tl` | 光标处的测试 / 文件（C# 为当前类）的测试 / 覆盖率 / 重跑上次（2 层） |
+| F5/F6/F7/F8/F9 | 调试：开始（无会话时直接调试当前项目，Go 按包编译）或继续 / 跳出 / 步入 / 单步 / 断点（2 层） |
+| `<leader>dd/db/dr/dt/dc/dl` | 断点 / 条件断点 / 调试当前项目 / 调试光标处的测试 / 停止 / 调试界面（2 层） |
+| `gd` / `gh` / `gi` | 智能定义（已在定义处则列引用）/ 悬停文档 / 实现（2 层） |
+| `<F1>` / `<F2>` | 代码操作 / 下一个诊断（2 层；内置 `grn` `gra` `grr` `[d` `]d` 保留） |
+| `<leader>fd` / `<leader>fD` | 当前文件 / 全部诊断（2 层） |
+| `<leader>cf` | 格式化（2 层；保存时自动格式化，`:FormatToggle[!]` 开关） |
 | `<leader>o` / `<leader>fm` | 大纲 / 当前文件符号（2 层） |
 | `<leader>aa/af/ad/as` | pi：发送对话框 / 文件 / 诊断 / 切换会话（3 层） |
 
@@ -98,7 +102,18 @@ nvim-env/
 
 - 工作目录只在启动和 `<leader>fp` 时切换。
 - 外部修改（pi）自动刷新：FocusGained / BufEnter / CursorHold 触发 `checktime`，有未保存修改时由 nvim 提示冲突。
-- 补全：blink.cmp，打字自动弹出、不预选、Tab 选择并写入，只有选中后 `<CR>` 才确认。
+- 补全：blink.cmp，打字自动弹出、不预选、Tab 选择并写入，只有选中后 `<CR>` 才确认；`<C-e>` 取消，`<C-Space>` 手动弹出。
+
+### 第 2 层工具
+
+- 语言服务：gopls、lua_ls、roslyn（roslyn.nvim）、bashls、buf_ls、marksman。格式化：goimports + gofumpt、stylua、csharpier、buf。调试：delve、netcoredbg。
+- 已在 PATH 里的工具直接用；缺少的由 mason 在后台安装（有界面启动时自动，或 `:EnvTools`）。
+- netcoredbg：macOS arm64 用 netcoredbg-macOS-arm64.nvim 自带的编译版，其他平台用 mason。
+- `DOTNET_ROOT` 未设置时从 `dotnet` 的真实路径推出（.NET 装在 `~/.dotnet` 时 csharpier / roslyn 需要）。
+- Go 调试一律按包编译；去掉了 nvim-dap-go 自带的 `program = "${file}"` 配置（只编译当前文件，同包符号会 undefined）。
+- C# 测试调试由 roslyn 启动测试进程，再用 netcoredbg 附加。
+- nvim-dap / nio / dap-ui 的 tag 多年未更新，跟踪默认分支，版本由锁文件固定。
+- 自检：`tests/fixtures.sh` 生成示例 Go / C# 项目，`NVIM_ENV_TIER=2 NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/tier2_spec.lua'`。
 - 图标：默认开启（需要 Nerd Font），引导文件中 `icons = false` 切换成纯文字。
 - 不做 AI 行内补全；pi 通过 tmux 分屏 + 自研 socket 扩展协作。
 
