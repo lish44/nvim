@@ -22,6 +22,17 @@ func Add(a, b int) int {
 func main() {
 	x := Add(1, 2)
 	fmt.Println("sum", x)
+	Foo()
+}
+EOF
+# 同一个包的另一个文件：确认调试按包编译，而不是只编译当前文件
+cat > foo.go <<'EOF'
+package main
+
+import "fmt"
+
+func Foo() {
+	fmt.Println("foo")
 }
 EOF
 cat > main_test.go <<'EOF'

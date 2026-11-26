@@ -220,6 +220,11 @@ vim.schedule(function()
 
   -- 调试
   debug_stops('Go <leader>dr 调试停在断点', NVT .. '/go-sample/main.go', 'fmt.Println', '<leader>dr', 30000)
+  -- F5 无会话时按包调试：Foo 在同包的 foo.go 里，只编译当前文件会报 undefined
+  debug_stops('Go <F5> 无会话时按包调试', NVT .. '/go-sample/main.go', 'Foo()', '<F5>', 30000)
+  check('Go 调试配置里没有只编译单文件的项', #vim.tbl_filter(function(c)
+    return c.program == '${file}'
+  end, require('dap').configurations.go) == 0, 'has ${file}')
   debug_stops(
     'Go <leader>dt 调试光标处测试',
     NVT .. '/go-sample/main_test.go',
@@ -285,6 +290,13 @@ vim.schedule(function()
     NVT .. '/cs-sample/App/Program.cs',
     'System.Console.WriteLine',
     '<leader>dr',
+    90000
+  )
+  debug_stops(
+    'C# <F5> 无会话时调试当前项目',
+    NVT .. '/cs-sample/App/Program.cs',
+    'var x = Calc',
+    '<F5>',
     90000
   )
   debug_stops(

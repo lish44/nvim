@@ -93,13 +93,13 @@ local function setup_signs()
   end
 end
 
-local function setup_go()
-  require('dap-go').setup({
-    delve = { detached = true },
-    dap_configurations = {
-      { type = 'go', name = 'Debug Package (cwd)', request = 'launch', program = vim.fn.getcwd, outputMode = 'remote' },
-    },
-  })
+local function setup_go(dap)
+  require('dap-go').setup({ delve = { detached = true } })
+  -- dap-go 自带的 program = "${file}" 配置只编译当前文件，同包其他文件里的符号会报 undefined，去掉。
+  -- 剩下按包调试的配置（Debug Package / Attach / Debug test (go.mod)）。
+  dap.configurations.go = vim.tbl_filter(function(c)
+    return c.program ~= '${file}'
+  end, dap.configurations.go or {})
 end
 
 local function setup_cs(dap)
@@ -141,14 +141,21 @@ function M.setup()
   local dap = require('dap')
   setup_ui(dap)
   setup_signs()
-  setup_go()
+  setup_go(dap)
   setup_cs(dap)
 
   local runner = require('plugins.runner')
   local function map(lhs, rhs, desc)
     vim.keymap.set('n', lhs, rhs, { silent = true, desc = desc })
   end
-  map('<F5>', dap.continue, '调试：开始 / 继续')
+  -- F5：没有调试会话时直接调试当前项目（同 <leader>dr，不弹配置选择），有会话时继续
+  map('<F5>', function()
+    if dap.session() == nil and (vim.bo.filetype == 'go' or vim.bo.filetype == 'cs') then
+      runner.debug_project()
+    else
+      dap.continue()
+    end
+  end, '调试：开始 / 继续')
   map('<F6>', dap.step_out, '调试：跳出')
   map('<F7>', dap.step_into, '调试：步入')
   map('<F8>', dap.step_over, '调试：单步')
