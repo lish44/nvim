@@ -6,7 +6,7 @@
 
 | 层 | 内容 | 外部依赖 |
 |---|---|---|
-| 1 基础编辑 | i/k 对调与全部自定义键位、Nord 主题、mini.tabline/statusline、which-key、snacks（picker/explorer/scroll/words/indent/notifier/input）、flash、treesitter 高亮与 `<CR>` 扩选、持久撤销、外部修改自动刷新、`tt`/`W` | nvim ≥ 0.12、git、rg、fd；tree-sitter CLI + C 编译器（可选，用于编译解析器） |
+| 1 基础编辑 | i/k 对调与全部自定义键位、Nord 主题、mini.tabline/statusline、which-key、snacks（picker/explorer/scroll/words/indent/notifier/input）、flash、treesitter 高亮与 `<CR>` 扩选、持久撤销、外部修改自动刷新、`tt`/`W` | nvim ≥ 0.12、git、rg、fd；curl + tar + tree-sitter CLI ≥ 0.26.1 + C 编译器（可选，用于编译解析器；缺少时只用 nvim 自带的 c/lua/markdown/vim/vimdoc 解析器） |
 | 2 开发和调试 | LSP（Go/Lua/C#/Bash/Proto/Markdown）、blink.cmp、conform 格式化、智能 `gd`、aerial、gitsigns、nvim-dap（delve / netcoredbg）、统一的运行/测试/调试键 | Go、.NET SDK、node、curl、unzip |
 | 3 完整 | pi 集成（自研）、lazygit、Markdown 渲染/预览/片段/bullets、Unity 调试、pi 外部编辑器设为 nvim | pi、lazygit |
 
