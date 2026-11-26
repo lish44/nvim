@@ -20,6 +20,15 @@ M.modules = {
   'editor',
   'treesitter',
   'whichkey',
+  -- 第 2 层
+  'mason',
+  'completion',
+  'lsp',
+  'format',
+  'outline',
+  'git',
+  'dap',
+  'runner',
 }
 
 local function spec_name(spec)

@@ -8,9 +8,13 @@ local M = {
 function M.init(config_root)
   local g = vim.g.nvim_env or {}
   M.config_root = config_root
-  M.tier = tonumber(g.tier) or 1
+  -- NVIM_ENV_TIER 环境变量可临时覆盖层级（测试和安装脚本用）
+  M.tier = tonumber(vim.env.NVIM_ENV_TIER) or tonumber(g.tier) or 1
   if M.tier < 1 or M.tier > 3 then
-    vim.notify('nvim-env: tier 必须是 1、2 或 3，当前为 ' .. tostring(g.tier) .. '，按 1 处理', vim.log.levels.WARN)
+    vim.notify(
+      'nvim-env: tier 必须是 1、2 或 3，当前为 ' .. tostring(g.tier) .. '，按 1 处理',
+      vim.log.levels.WARN
+    )
     M.tier = 1
   end
   M.icons = g.icons ~= false

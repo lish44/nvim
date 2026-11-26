@@ -16,7 +16,10 @@ au({ 'FocusGained', 'BufEnter', 'CursorHold', 'TermLeave' }, {
 })
 au('FileChangedShellPost', {
   callback = function(ev)
-    vim.notify('文件已被外部修改，已重新加载：' .. vim.fn.fnamemodify(ev.file, ':~:.'), vim.log.levels.INFO)
+    vim.notify(
+      '文件已被外部修改，已重新加载：' .. vim.fn.fnamemodify(ev.file, ':~:.'),
+      vim.log.levels.INFO
+    )
   end,
 })
 
