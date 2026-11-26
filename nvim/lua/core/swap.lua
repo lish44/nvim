@@ -22,14 +22,12 @@ map('x', 'I', '4k', nowait)
 map('x', 'K', 'I', nowait) -- 块插入
 map('x', 'J', '4j', nowait)
 
--- 操作符等待模式
-map('o', 'i', 'k', nowait) -- di：删除当前行和上一行
-map('o', 'k', 'i', opts) -- inner 前缀：dkw、ck(、yk"
+-- 操作符等待模式不对调：yiw、di(、ci" 保持原生写法，dk 是原生的向上删除。
 
---- 把以映射实现的 inner 文本对象（i?，如 treesitter 的 in）复制为 k?，并删除原来的 i?。
---- 内置文本对象（iw、i( 等）由上面的 k -> i 处理，不需要这一步。
+--- 可视模式里 i 是向上，所以把以映射实现的 inner 文本对象（i?，如 treesitter 的 in）
+--- 复制为 k?，并删除原来的 i?。内置文本对象（iw、i( 等）由上面的 k -> i 处理。
 local function relocate_inner_textobjects()
-  for _, mode in ipairs({ 'x', 'o' }) do
+  for _, mode in ipairs({ 'x' }) do
     for _, m in ipairs(vim.api.nvim_get_keymap(mode)) do
       local rest = m.lhs:match('^i(.+)$')
       if rest then

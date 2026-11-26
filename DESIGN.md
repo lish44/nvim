@@ -56,9 +56,10 @@ nvim-env/
 | n | `gk` | 回到上次插入处插入（原生 `gi`） |
 | n | `<C-w>i` / `<C-w>I` | 上方窗口 / 移到最上 |
 | x | `i` / `k` / `K` / `I` / `J` | 上 / inner 前缀 / 块插入 / 上 4 行 / 下 4 行 |
-| o | `i` / `k` | 上（`di` 删当前行和上一行）/ inner 前缀（`dkw`、`ck(`） |
+| o | 不对调 | 原生写法：`yiw`、`di(`、`ci"`；向上删除用原生 `dk` |
 
-文本对象完全对调：`k` 是 inner，`a` 不变。以映射实现的 inner 文本对象（如 treesitter 的 `in`）会被复制为 `k?`，并删除原 `i?`。
+文本对象沿用旧配置的混合方式：操作符后是原生 `i`（inner）；可视模式里 `i` 向上、`k` 是 inner（`vkw`、`vk(`）。
+可视模式下以映射实现的 inner 文本对象（如 treesitter 的 `in`）会被复制为 `k?`（`kn`），并删除原 `i?`。
 合并行不映射，用 `:join`。插件列表（picker/explorer/dap-ui/undotree）里 `i` 上 `j` 下。
 
 ### 常用键

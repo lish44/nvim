@@ -52,19 +52,23 @@ check('n K = 行首插入', out[1] == '  Xabc', out[1])
 out = run({ 'abc' }, { 1, 0 }, 'kXjj')
 check('jj 退出插入', out[1] == 'Xabc' and vim.fn.mode() == 'n', out[1])
 
--- 文本对象：k = inner
-out = run({ 'foo(bar, baz) end' }, { 1, 5 }, 'dk(')
-check('o dk( 删除括号内', out[1] == 'foo() end', out[1])
-out = run({ 'hello world' }, { 1, 1 }, 'ckwX<Esc>')
-check('o ckw 修改单词', out[1] == 'X world', out[1])
-out = run({ 'say "hi there" ok' }, { 1, 6 }, 'yk"P')
-check('o yk" 复制引号内', out[1] == 'say "hi therehi there" ok', out[1])
+-- 操作符后保持原生：yiw、di(、ci"；可视模式 k = inner
+out = run({ 'foo(bar, baz) end' }, { 1, 5 }, 'di(')
+check('o di( 删除括号内', out[1] == 'foo() end', out[1])
+out = run({ 'hello world' }, { 1, 1 }, 'ciwX<Esc>')
+check('o ciw 修改单词', out[1] == 'X world', out[1])
+out = run({ 'hello world' }, { 1, 1 }, 'yiwP')
+check('o yiw 复制单词', out[1] == 'hellohello world', out[1])
+out = run({ 'say "hi there" ok' }, { 1, 6 }, 'yi"P')
+check('o yi" 复制引号内', out[1] == 'say "hi therehi there" ok', out[1])
 out = run({ 'foo(bar) x' }, { 1, 5 }, 'da(')
 check('o da( 不变', out[1] == 'foo x', out[1])
-out = run(lines10, { 5, 0 }, 'di')
-check('o di 删当前行和上一行', #out == 8 and out[4] == 'line6', out[4])
+out = run(lines10, { 5, 0 }, 'dk')
+check('o dk 删当前行和上一行', #out == 8 and out[4] == 'line6', out[4])
 out = run({ 'hello world' }, { 1, 1 }, 'vkwd')
 check('x vkw 选中单词', out[1] == ' world', out[1])
+out = run({ 'f(a, b) z' }, { 1, 3 }, 'vk(d')
+check('x vk( 选中括号内', out[1] == 'f() z', out[1])
 
 -- 可视模式 i 向上
 out = run(lines10, { 5, 0 }, 'Vid')
@@ -102,6 +106,7 @@ local function has_map(mode, lhs)
 end
 check('x kn 存在（treesitter inner 已迁移）', has_map('x', 'kn'), 'missing')
 check('x in 已删除', not has_map('x', 'in'), 'still mapped')
+check('o in 保留（原生写法）', has_map('o', 'in'), 'missing')
 for _, lhs in ipairs({ '<leader>ff', '<leader>fw', '<leader>fb', '<leader>fo', '<leader>fz', '<leader>fh', '<leader>fp', '<leader>ma', '<leader>e', '<leader>fe', '<leader>x', '<leader>u', '<C-f>', 'S', '<leader>h', '<leader>i' }) do
   check('映射 ' .. lhs, has_map('n', lhs), 'missing')
 end
