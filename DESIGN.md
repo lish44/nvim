@@ -1,0 +1,114 @@
+# nvim-env 设计文档
+
+基于 Neovim 0.12 从零构建的编辑环境，通过一个安装脚本部署到 macOS / Linux，分三层。
+
+## 1. 分层
+
+| 层 | 内容 | 外部依赖 |
+|---|---|---|
+| 1 基础编辑 | i/k 对调与全部自定义键位、Nord 主题、mini.tabline/statusline、which-key、snacks（picker/explorer/scroll/words/indent/notifier/input）、flash、treesitter 高亮与 `<CR>` 扩选、持久撤销、外部修改自动刷新、`tt`/`W` | nvim ≥ 0.12、git、rg、fd；tree-sitter CLI + C 编译器（可选，用于编译解析器） |
+| 2 开发和调试 | LSP（Go/Lua/C#/Bash/Proto/Markdown）、blink.cmp、conform 格式化、智能 `gd`、aerial、gitsigns、nvim-dap（delve / netcoredbg）、统一的运行/测试/调试键 | Go、.NET SDK、node、curl、unzip |
+| 3 完整 | pi 集成（自研）、lazygit、Markdown 渲染/预览/片段/bullets、Unity 调试、pi 外部编辑器设为 nvim | pi、lazygit |
+
+层级向上包含。只有一份配置，按层加载；**只安装当前层需要的依赖和插件**。
+
+## 2. 目录结构
+
+```
+nvim-env/
+├── install.sh            # 唯一入口（阶段 4）
+├── lib/                  # 安装脚本工具函数
+├── nvim/                 # 配置本体
+│   ├── init.lua          # 入口：由本机引导文件调用
+│   ├── pack-lock.json    # 总锁文件：所有层插件的版本
+│   ├── lua/core/         # 第 1 层核心：options / keymaps / swap / autocmds / ...
+│   └── lua/plugins/      # 插件模块，每个模块声明 tier、specs、setup
+├── pi/                   # 自研 pi 扩展（阶段 3）
+└── extras/               # tmux / lazygit / pi 配置片段
+```
+
+### 本机目录（不进仓库）
+
+`~/.config/nvim`（开发期为 `~/.config/nvim-new`）是**本机目录，不是软链接**：
+
+```
+~/.config/nvim/
+├── init.lua              # 引导文件：仓库路径、层级、图标开关，然后加载仓库 nvim/init.lua
+└── nvim-pack-lock.json   # vim.pack 本机锁文件（只含当前层的插件）
+```
+
+原因：vim.pack 会把锁文件里的插件**全部安装**。如果锁文件放在仓库里，分层安装就失效了。所以：
+
+- 启动时，加载器把总锁文件里**当前层**插件的版本补进本机锁文件（只补缺少的项）。
+- 插件更新后（`PackChanged` 事件），把本机锁文件的版本合并回总锁文件，由 git 跟踪。
+- `:EnvSync`：按总锁文件的版本同步本机插件（`git pull` 之后用）。
+
+## 3. 按键约定
+
+### i/k 对调（全局）
+
+| 模式 | 键 | 效果 |
+|---|---|---|
+| n | `i` / `k` | 上 / 插入 |
+| n | `I` / `K` | 上 4 行 / 行首插入 |
+| n | `J` | 下 4 行 |
+| n,x | `H` / `L` | `^` / `$` |
+| n | `gk` | 回到上次插入处插入（原生 `gi`） |
+| n | `<C-w>i` / `<C-w>I` | 上方窗口 / 移到最上 |
+| x | `i` / `k` / `K` / `I` / `J` | 上 / inner 前缀 / 块插入 / 上 4 行 / 下 4 行 |
+| o | `i` / `k` | 上（`di` 删当前行和上一行）/ inner 前缀（`dkw`、`ck(`） |
+
+文本对象完全对调：`k` 是 inner，`a` 不变。以映射实现的 inner 文本对象（如 treesitter 的 `in`）会被复制为 `k?`，并删除原 `i?`。
+合并行不映射，用 `:join`。插件列表（picker/explorer/dap-ui/undotree）里 `i` 上 `j` 下。
+
+### 常用键
+
+| 键 | 功能 |
+|---|---|
+| `q` / `Q` / `<leader>q` | 关闭 buffer（只剩一个时退出）/ 强制退出 / 录宏 |
+| `<C-s>` | 保存（n/i/v） |
+| `jj` | 退出插入；插入模式 `C-f/b/e/d` = 右/左/行尾/删除 |
+| `cc` / `cd` | `ciw` / 改括号里的参数 |
+| `rr` / `R` | 用寄存器 0 / 系统剪贴板替换当前单词 |
+| `+` / `-` / `zf` | 数字加减 / `%` |
+| `Tab` / `S-Tab` | 下一个 / 上一个 buffer（终端能区分时 `<C-i>` 保留跳转前进） |
+| x `<C-j>` / `<C-i>` | 选中行下移 / 上移 |
+| x `p` | 粘贴不覆盖寄存器 |
+| x `Y` / `<leader>p` | 复制到 / 粘贴自系统剪贴板（剪贴板默认隔离） |
+| `<leader>h/j/i/l` | 切换窗口 |
+| `<CR>` / x `<BS>` | 扩大 / 缩小选区（treesitter，无解析器时退回 LSP）；同级节点 `]n` `[n` |
+| `tt` / `W` | 切换反义词（支持驼峰）/ 跳到下一个字母数字 |
+| `<C-f>` / `S` | flash 跳转 / 按语法结构选择 |
+| `<C-e>` / `<C-u>` | 平滑滚动 |
+| `<leader>ff/fw/fb/fo/fz/fh/ma` | 文件 / 全文搜索 / buffer / 最近文件 / 当前文件搜索 / 帮助 / 标记 |
+| `<leader>fp` | 选项目（切换工作目录） |
+| `<leader>e` / `<leader>fe` | 文件树开关 / 定位当前文件 |
+| `<leader>x` / `<Esc>` | 关闭 buffer / 清除搜索高亮 |
+| `<leader>u` | 撤销树（内置 `:Undotree`） |
+| `<leader>g*` | git 组（2 层起）：`gt` 状态；`<leader>cm` 提交记录；`<C-g>` lazygit（3 层） |
+| `<leader>rr/rs/rb` | 运行 / 停止 / 构建（2 层） |
+| `<leader>tt/tf/tc` | 最近测试 / 文件测试 / 覆盖率（2 层） |
+| F5/F6/F7/F8/F9, `<leader>dd/db/dr/dc/dl` | 调试（2 层） |
+| `gd` / `gh` / `gi` | 智能定义 / 悬停文档 / 实现（2 层） |
+| `<leader>o` / `<leader>fm` | 大纲 / 当前文件符号（2 层） |
+| `<leader>aa/af/ad/as` | pi：发送对话框 / 文件 / 诊断 / 切换会话（3 层） |
+
+## 4. 其他约定
+
+- 工作目录只在启动和 `<leader>fp` 时切换。
+- 外部修改（pi）自动刷新：FocusGained / BufEnter / CursorHold 触发 `checktime`，有未保存修改时由 nvim 提示冲突。
+- 补全：blink.cmp，打字自动弹出、不预选、Tab 选择并写入，只有选中后 `<CR>` 才确认。
+- 图标：默认开启（需要 Nerd Font），引导文件中 `icons = false` 切换成纯文字。
+- 不做 AI 行内补全；pi 通过 tmux 分屏 + 自研 socket 扩展协作。
+
+## 5. 安装脚本（阶段 4）
+
+`./install.sh --tier N [--dry-run] [--check] [--uninstall] [--proxy URL]`
+
+- 识别 OS/架构/包管理器；macOS 用 Homebrew，Linux 全部装在用户目录（`~/.local`），只有 gcc 在有 sudo 时走系统包管理器。
+- 已有工具版本够用就直接用，不够或没有才装。
+- 部署前备份；升级只补装；降级列出可删除内容和空间，确认后才删。
+- 修改 shell / tmux / lazygit / pi 配置前逐项询问，先备份，改动用标记包裹，卸载时精确删除。
+- 支持 `HTTPS_PROXY` / `ALL_PROXY` 和 `--proxy`。
+- 安装时询问终端是否有 Nerd Font。
+- 一行安装：`curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash -s -- --tier 2`
