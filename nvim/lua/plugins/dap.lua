@@ -1,6 +1,6 @@
 -- 调试：nvim-dap + dap-ui。Go 用 delve（nvim-dap-go），C# 用 netcoredbg。
 -- 键位全局统一：F5 开始/继续，F6 跳出，F7 步入，F8 单步，F9 断点；
--- <leader>dd 断点，db 条件断点，dr 调试当前项目，dt 调试光标处测试，dc 停止，dl 调试界面。
+-- <leader>dd 断点，db 条件断点，da 列出全部断点，dr 调试当前项目，dt 调试光标处测试，dc 停止，dl 调试界面。
 local env = require('core.env')
 
 local uname = vim.uv.os_uname()
@@ -30,6 +30,60 @@ function M.netcoredbg()
     end
   end
   return vim.fn.exepath('netcoredbg')
+end
+
+--- 列出全部断点（snacks picker）：<CR> 跳转，<C-x> 删除断点
+function M.pick_breakpoints()
+  local bps = require('dap.breakpoints')
+  Snacks.picker.pick({
+    title = '断点',
+    format = 'file',
+    finder = function()
+      local items = {}
+      for buf, list in pairs(bps.get()) do
+        local file = vim.api.nvim_buf_get_name(buf)
+        for _, bp in ipairs(list) do
+          local code = vim.trim(vim.api.nvim_buf_get_lines(buf, bp.line - 1, bp.line, false)[1] or '')
+          local extra = bp.condition and ('[条件 ' .. bp.condition .. '] ')
+            or bp.logMessage and ('[日志 ' .. bp.logMessage .. '] ')
+            or ''
+          items[#items + 1] = {
+            file = file,
+            buf = buf,
+            pos = { bp.line, 0 },
+            line = extra .. code,
+            text = file .. ' ' .. extra .. code,
+          }
+        end
+      end
+      table.sort(items, function(a, b)
+        return a.file == b.file and a.pos[1] < b.pos[1] or a.file < b.file
+      end)
+      return items
+    end,
+    actions = {
+      remove_breakpoint = function(picker)
+        local changed = {}
+        for _, item in ipairs(picker:selected({ fallback = true })) do
+          bps.remove(item.buf, item.pos[1])
+          changed[item.buf] = true
+        end
+        -- 调试中时同步给调试器（删光的文件要传空列表，否则调试器里还留着）
+        local update = {}
+        for buf in pairs(changed) do
+          update[buf] = bps.get(buf)[buf] or {}
+        end
+        for _, s in pairs(require('dap').sessions()) do
+          s:set_breakpoints(update)
+        end
+        picker:find({ refresh = true })
+      end,
+    },
+    win = {
+      input = { keys = { ['<C-x>'] = { 'remove_breakpoint', mode = { 'n', 'i' }, desc = '删除断点' } } },
+      list = { keys = { ['<C-x>'] = { 'remove_breakpoint', desc = '删除断点' } } },
+    },
+  })
 end
 
 local function setup_ui(dap)
@@ -168,6 +222,7 @@ function M.setup()
       end
     end)
   end, '条件断点')
+  map('<leader>da', M.pick_breakpoints, '列出全部断点')
   map('<leader>dr', runner.debug_project, '调试当前项目')
   map('<leader>dt', runner.debug_test, '调试光标处的测试')
   map('<leader>dc', function()

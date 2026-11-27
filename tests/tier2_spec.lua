@@ -307,6 +307,42 @@ vim.schedule(function()
     120000
   )
 
+  -- <leader>da 列出断点，<C-x> 删除
+  do
+    local dap = require('dap')
+    vim.cmd('edit ' .. NVT .. '/go-sample/main.go')
+    goto_text('fmt.Println')
+    dap.toggle_breakpoint()
+    vim.cmd('edit ' .. NVT .. '/go-sample/foo.go')
+    goto_text('fmt.Println')
+    dap.toggle_breakpoint('true')
+    feed('<leader>da')
+    local ok = wait(3000, function()
+      local p = Snacks.picker.get()[1]
+      return p ~= nil and p.list:count() == 2
+    end)
+    local p = Snacks.picker.get()[1]
+    local first = p and p.list:get(1)
+    check(
+      '<leader>da 列出全部断点',
+      ok and first and first.file:match('foo%.go$') and first.line:find('条件 true', 1, true),
+      p and p.list:count()
+    )
+    if p then
+      p:action('remove_breakpoint')
+      wait(2000, function()
+        return p.list:count() == 1
+      end)
+      check(
+        '断点列表 <C-x> 删除',
+        p.list:count() == 1 and #(require('dap.breakpoints').get()[vim.fn.bufnr(NVT .. '/go-sample/foo.go')] or {}) == 0,
+        p.list:count()
+      )
+    end
+    close_pickers()
+    dap.clear_breakpoints()
+  end
+
   -- ── 其他语言 ──
   open(vim.env.HOME .. '/nvim-env/nvim/lua/core/env.lua', 'lua_ls')
   vim.fn.writefile({ '#!/usr/bin/env bash', 'echo "$1"' }, NVT .. '/misc/a.sh')
