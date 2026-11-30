@@ -66,10 +66,10 @@ local function window_of(pane)
   return pane and tmux({ 'display-message', '-p', '-t', pane, '#{window_id}' })
 end
 
---- 切换到 pi 所在的 tmux 面板
+--- 切换到 pi 所在的 tmux 面板。nvim 或 pi 不在 tmux 里时做不到，返回 false。
 local function focus(s)
   if not (s.tmuxPane and s.tmuxPane ~= vim.NIL and vim.env.TMUX) then
-    return
+    return false
   end
   -- pi 在另一个 tmux 会话里时先把当前客户端切过去
   local theirs = tmux({ 'display-message', '-p', '-t', s.tmuxPane, '#{session_id}' })
@@ -78,7 +78,7 @@ local function focus(s)
     tmux({ 'switch-client', '-t', theirs })
   end
   tmux({ 'select-window', '-t', s.tmuxPane })
-  tmux({ 'select-pane', '-t', s.tmuxPane })
+  return tmux({ 'select-pane', '-t', s.tmuxPane }) ~= nil
 end
 M.focus = focus
 
@@ -236,7 +236,13 @@ function M.deliver(kind, text)
         return
       end
       if kind == 'fill' then
-        focus(s)
+        if not focus(s) then
+          vim.notify(
+            '已填入 pi 输入框（不在同一个 tmux 里，无法自动切换）：' .. label(s),
+            vim.log.levels.INFO,
+            { title = 'pi' }
+          )
+        end
       else
         local msg = res.queued and '已排队（pi 正忙，结束后处理）' or '已发送'
         vim.notify(msg .. '：' .. label(s), vim.log.levels.INFO, { title = 'pi' })
