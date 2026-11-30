@@ -365,6 +365,8 @@ do_uninstall() {
   cloned=$(state_get repo.cloned)
   rm_tree "$NE_DIR"
   ok "已删除 $NE_DIR"
+  # 工具都删光后留下的空目录
+  if [ "$NE_DRY" != 1 ]; then rmdir "$NE_OPT" 2>/dev/null || true; fi
 
   if [ "$cloned" = 1 ] && ask "删除仓库 ${NE_ROOT}？" n; then
     rm_tree "$NE_ROOT"
