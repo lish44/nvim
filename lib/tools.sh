@@ -156,6 +156,17 @@ plan_tool() {
   pinned=$(tool_pinned "$t")
   action=ok
   note=
+  # 系统 glibc 太旧时官方 tree-sitter 无法运行：跳过，只用 nvim 自带的解析器
+  if [ "$t" = treesitter ] && [ "$NE_OS" = linux ] && ! ver_ge "${NE_GLIBC:-0}" "$NE_GLIBC_treesitter"; then
+    if [ -z "$v" ]; then
+      if tool_owned treesitter; then tool_remove treesitter >/dev/null; fi
+      action=skip
+      note="系统 glibc ${NE_GLIBC:-?} 低于 ${NE_GLIBC_treesitter}，官方 tree-sitter 无法运行，跳过；go / C# / bash / proto 不编译解析器（第 2 层有 LSP 语义高亮）"
+      eval "P_$t=\$action"
+      eval "N_$t=\$note"
+      return
+    fi
+  fi
   if [ "$NE_OS" = linux ] && is_pinned "$t"; then
     if tool_owned "$t"; then
       if [ "$v" = "$pinned" ]; then

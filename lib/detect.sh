@@ -41,6 +41,7 @@ detect_platform() {
     if ldd --version 2>&1 | grep -qi musl; then
       die "不支持 musl 系统（如 Alpine）：官方发布的 nvim 依赖 glibc"
     fi
+    NE_GLIBC=$(ldd --version 2>&1 | head -n 1 | ver_of)
   fi
 }
 
