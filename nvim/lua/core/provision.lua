@@ -47,6 +47,13 @@ local function missing_parsers()
   end, require('plugins.treesitter').parsers)
 end
 
+--- 缺少、且 nvim 也没有自带的解析器（这些语言没有 treesitter 高亮）
+local function unavailable(list)
+  return vim.tbl_filter(function(p)
+    return #vim.api.nvim_get_runtime_file('parser/' .. p .. '.so', false) == 0
+  end, list)
+end
+
 function steps.sync()
   local lost = missing_plugins()
   if #lost > 0 then
@@ -83,7 +90,11 @@ function steps.parsers()
     return out('OK', 'treesitter 解析器已齐全')
   end
   if not tsmod.can_build() then
-    return out('WARN', '缺少 tree-sitter CLI 或 C 编译器，跳过编译解析器：' .. table.concat(todo, ', '))
+    local none = unavailable(todo)
+    if #none == 0 then
+      return out('OK', 'treesitter：使用 nvim 自带的解析器')
+    end
+    return out('WARN', '缺少 tree-sitter CLI 或 C 编译器，这些语言没有 treesitter 解析器：' .. table.concat(none, ', '))
   end
   ts.install(todo):wait(15 * 60 * 1000)
   local left = missing()
@@ -131,7 +142,7 @@ function steps.status()
   if #extras > 0 then
     out('WARN', '当前层不用的插件（:EnvSync 可删除）：' .. table.concat(extras, ', '))
   end
-  local mp = missing_parsers()
+  local mp = unavailable(missing_parsers())
   if #mp > 0 then
     out('WARN', '缺少 treesitter 解析器：' .. table.concat(mp, ', '))
   else
