@@ -290,6 +290,15 @@ function M.cs_build_for_debug()
 end
 
 function cs.debug_project()
+  -- Unity 项目：附加到 Unity 编辑器（第 3 层）
+  local ok, unity = pcall(require, 'plugins.unity')
+  if ok and unity.root(0) then
+    if require('core.env').has(3) then
+      return unity.attach()
+    end
+    vim.notify('Unity 调试在第 3 层', vim.log.levels.WARN)
+    return
+  end
   require('dap').run(require('dap').configurations.cs[1])
 end
 
@@ -317,10 +326,16 @@ end
 
 local langs = { go = go, cs = cs }
 
-local function lang()
+--- 其他模块注册文件类型（如 markdown 的 <leader>rr 预览）。impl 里缺的操作会提示不支持。
+function M.register(ft, impl)
+  langs[ft] = impl
+end
+
+local function lang(fn_name)
   local l = langs[vim.bo.filetype]
-  if not l then
-    vim.notify('当前文件类型不支持：' .. vim.bo.filetype, vim.log.levels.WARN)
+  if not (l and l[fn_name]) then
+    vim.notify('当前文件类型不支持这个操作：' .. vim.bo.filetype, vim.log.levels.WARN)
+    return nil
   end
   return l
 end
@@ -329,7 +344,7 @@ local last_test -- { cmd, cwd }
 
 local function test_with(fn_name)
   return function()
-    local l = lang()
+    local l = lang(fn_name)
     if not l then
       return
     end
@@ -343,7 +358,7 @@ end
 
 local function call(fn_name)
   return function()
-    local l = lang()
+    local l = lang(fn_name)
     if l then
       l[fn_name]()
     end
@@ -358,7 +373,14 @@ function M.setup()
     vim.keymap.set('n', lhs, rhs, { silent = true, desc = desc })
   end
   map('<leader>rr', call('run'), '运行')
-  map('<leader>rs', M.close, '停止运行')
+  map('<leader>rs', function()
+    local l = langs[vim.bo.filetype]
+    if l and l.stop then
+      l.stop()
+    else
+      M.close()
+    end
+  end, '停止运行')
   map('<leader>rb', call('build'), '构建')
   map('<leader>tt', test_with('test_nearest'), '光标处的测试')
   map('<leader>tf', test_with('test_file'), '当前文件的测试')

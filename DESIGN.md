@@ -87,7 +87,7 @@ nvim-env/
 | `<leader>x` / `<Esc>` | 关闭 buffer / 清除搜索高亮 |
 | `<leader>u` | 撤销树（内置 `:Undotree`） |
 | `<leader>g*` | git 组（2 层起）：`gt` 状态；`<leader>cm` 提交记录；`<C-g>` lazygit（3 层） |
-| `<leader>rr/rs/rb` | 运行 / 停止 / 构建（2 层；输出在底部终端，窗口里 `q` 停止并关闭） |
+| `<leader>rr/rs/rb` | 运行 / 停止 / 构建（2 层；输出在底部终端，窗口里 `q` 停止并关闭；Markdown 里是浏览器预览的开 / 关，3 层） |
 | `<leader>tt/tf/tc/tl` | 光标处的测试 / 文件（C# 为当前类）的测试 / 覆盖率 / 重跑上次（2 层） |
 | F5/F6/F7/F8/F9 | 调试：开始（无会话时直接调试当前项目，Go 按包编译）或继续 / 跳出 / 步入 / 单步 / 断点（2 层） |
 | `<leader>dd/db/da/dr/dt/dc/dl` | 断点 / 条件断点 / 列出全部断点（列表里 `<C-x>` 删除）/ 调试当前项目 / 调试光标处的测试 / 停止 / 调试界面（2 层） |
@@ -96,7 +96,8 @@ nvim-env/
 | `<leader>fd` / `<leader>fD` | 当前文件 / 全部诊断（2 层） |
 | `<leader>cf` | 格式化（2 层；保存时自动格式化，`:FormatToggle[!]` 开关） |
 | `<leader>o` / `<leader>fm` | 大纲 / 当前文件符号（2 层） |
-| `<leader>aa/af/ad/as` | pi：发送对话框 / 文件 / 诊断 / 切换会话（3 层） |
+| `<leader>aa/af/ad/as` | pi：发送对话框 / 文件 / 诊断 / 切换会话（3 层；可视模式带选中范围） |
+| `,b` `,c` `,1`… | Markdown 插入模式片段（3 层，只在 markdown buffer；`,m` 跳到下一个 `<++>`） |
 
 ## 4. 其他约定
 
@@ -116,6 +117,25 @@ nvim-env/
 - 自检：`tests/fixtures.sh` 生成示例 Go / C# 项目，`NVIM_ENV_TIER=2 NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/tier2_spec.lua'`。
 - 图标：默认开启（需要 Nerd Font），引导文件中 `icons = false` 切换成纯文字。
 - 不做 AI 行内补全；pi 通过 tmux 分屏 + 自研 socket 扩展协作。
+
+### 第 3 层
+
+**pi 集成**（`pi/` 扩展 + `plugins/pi.lua`）：
+
+- pi 扩展只在 TUI 模式启动，在 `~/.cache/pi-nvim`（`PI_NVIM_DIR` 可改；目录 0700，检查属主、拒绝软链接）里开 `<pid>.sock`（0600）并写 `<pid>.json`（cwd、会话名、tmux 面板）。pi 退出时删除。
+- 协议：一行一个 JSON 请求，一个回复。`ping`；`fill` 追加到 pi 输入框；`send` 空闲时直接发送，忙时作为 followUp 排队。没有定时器和轮询。
+- nvim 侧选择会话：上次选的 > 工作目录相同 > 父目录 / 子目录，同一 tmux 窗口加分；并列或没有匹配时弹出选择。已退出进程的登记文件顺手清理。
+- 文件路径相对 pi 的工作目录（`@main.go:5-7`），不在其下时用绝对路径。
+- 对话框：`<CR>` 发送、`<C-e>` 只填入并切到 pi 的 tmux 面板、`<Esc>` / `q` 取消、`<S-CR>` 换行；对话框里不弹补全。
+- `<leader>ad` 预填“修复这些诊断问题：”，附上行:列、级别、消息、来源和该行代码。
+- pi 加载扩展：`pi install <仓库>/pi`（安装脚本负责，同时把 pi 的 `externalEditor` 设为 nvim）。
+
+**其他**：
+
+- lazygit：`<C-g>` 用 snacks.lazygit 浮动打开，沿用用户自己的 lazygit 配置。
+- Markdown：render-markdown（无图标时用纯文字标记）、live-preview.nvim（纯 Lua，不需要 node）、bullets.vim（markdown / text / gitcommit）。片段沿用旧配置。
+- Unity：nvim-dap-unity。有 `ProjectSettings/ProjectVersion.txt` 的项目里 F5 / `<leader>dr` 附加到 Unity 编辑器；vstuc 适配器在第一次打开 Unity 项目的 C# 文件时后台下载（`:NvimDapUnityInstall` 手动）。
+- 自检：`NVIM_ENV_TIER=3 NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/tier3_spec.lua'`。在独立 tmux 会话里启动真实 pi，加载 `tests/pi_capture.ts` 拦截消息，不调用模型。
 
 ## 5. 安装脚本（阶段 4）
 

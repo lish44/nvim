@@ -29,6 +29,11 @@ M.modules = {
   'git',
   'dap',
   'runner',
+  -- 第 3 层
+  'pi',
+  'lazygit',
+  'markdown',
+  'unity',
 }
 
 local function spec_name(spec)

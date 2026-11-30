@@ -100,4 +100,7 @@ public class CalcTests
 EOF
 [ -d .git ] || git init -q .
 dotnet build -v q >/dev/null
+# 被中断的调试会话留下的 delve 二进制
+rm -f "$NVT"/go-sample/__debug_bin*
+
 echo "fixtures ready in $NVT"
