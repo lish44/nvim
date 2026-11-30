@@ -7,6 +7,23 @@ local M = {
 
 local is_mac_arm = vim.uv.os_uname().sysname == 'Darwin' and vim.uv.os_uname().machine == 'arm64'
 
+--- Linux 的 glibc 版本（如 '2.35'），其他系统返回 nil
+local function glibc()
+  if vim.uv.os_uname().sysname ~= 'Linux' then
+    return nil
+  end
+  local r = vim.system({ 'getconf', 'GNU_LIBC_VERSION' }, { text = true }):wait()
+  return r.code == 0 and r.stdout:match('glibc%s+([%d.]+)') or nil
+end
+
+--- netcoredbg 3.2 起的 Linux 版需要 glibc 2.38（Ubuntu 24.04 起）；更旧的系统固定用 3.1.3
+local function netcoredbg_version()
+  local g = glibc()
+  if g and vim.version.lt(g, '2.38') then
+    return '3.1.3-1062'
+  end
+end
+
 -- 可执行文件名 -> mason 包名
 M.tools = {
   { exe = 'gopls', pkg = 'gopls' },
@@ -21,15 +38,21 @@ M.tools = {
   { exe = 'roslyn-language-server', pkg = 'roslyn-language-server' },
   { exe = 'csharpier', pkg = 'csharpier' },
     -- macOS arm64 没有官方 netcoredbg，由 netcoredbg-macOS-arm64.nvim 提供（见 plugins/dap.lua）
-  not is_mac_arm and { exe = 'netcoredbg', pkg = 'netcoredbg' } or nil,
+  not is_mac_arm and { exe = 'netcoredbg', pkg = 'netcoredbg', version = netcoredbg_version() } or nil,
 }
+-- version：必须装这个版本（装了别的版本也算缺少，会重装）
 
 --- 返回缺少的工具（不在 PATH 里，mason 也没装）
 function M.missing()
   local registry = require('mason-registry')
   local out = {}
   for _, t in pairs(M.tools) do
-    if vim.fn.executable(t.exe) == 0 and not registry.is_installed(t.pkg) then
+    if t.version then
+      local ok, pkg = pcall(registry.get_package, t.pkg)
+      if not ok or pkg:get_installed_version() ~= t.version then
+        out[#out + 1] = t
+      end
+    elseif vim.fn.executable(t.exe) == 0 and not registry.is_installed(t.pkg) then
       out[#out + 1] = t
     end
   end
@@ -85,7 +108,7 @@ function M.ensure(done)
           once(false)
         end)
       else
-        pkg:install({}, vim.schedule_wrap(finish))
+        pkg:install({ version = t.version }, vim.schedule_wrap(finish))
       end
     end
   end))
