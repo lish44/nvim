@@ -272,7 +272,8 @@ do_install() {
   step "安装插件、treesitter 解析器和开发工具（第一次需要几分钟）"
   local steps="sync,parsers,tools"
   if [ "$prune" = 1 ]; then steps="prune,$steps"; fi
-  nvim_provision "$steps" || warn "有步骤失败（见上面的 ✗），处理后重新运行 install.sh"
+  local failed=0
+  nvim_provision "$steps" || failed=1
 
   if [ "$prune" = 1 ]; then
     for t in $rm_tools; do
@@ -286,12 +287,19 @@ do_install() {
     deploy_env >/dev/null # 去掉 env.sh 里不再需要的路径
   fi
 
-  step "完成"
-  say "  第 $NE_TIER 层已安装。运行 nvim 开始使用；:EnvInfo 查看状态。"
+  if [ "$failed" = 1 ]; then
+    step "完成，但有失败项"
+    say "  ${C_Y}见上面的 ✗。处理后（比如换 HTTP 代理）重新运行 install.sh，会只补装失败的部分${C_0}"
+  else
+    step "完成"
+    say "  第 $NE_TIER 层已安装。运行 nvim 开始使用；:EnvInfo 查看状态。"
+  fi
   if [ "${NE_NEED_NEW_SHELL:-0}" = 1 ]; then
     say "  ${C_Y}重新打开终端（或运行 . ${NE_ENV_SH}）后 PATH 才生效${C_0}"
   fi
   say "  以后更新：cd $NE_ROOT && git pull && ./install.sh"
+  # 用 exit 而不是 return：避免触发 ERR 陷阱打印"安装中断"
+  [ "$failed" = 0 ] || exit 1
 }
 
 # ── 检查 ──────────────────────────────────────────────────────────────────
@@ -352,7 +360,9 @@ do_uninstall() {
   step "卸载 nvim-env"
   tools=$(tools_removable 0)
   bak=$(state_get backup.nvim)
-  for d in "$NE_NVIM_DATA/site/pack/core" "$NE_NVIM_DATA/mason"; do
+  # 插件、nvim-treesitter 编译的解析器和查询文件、mason 工具
+  for d in "$NE_NVIM_DATA/site/pack/core" "$NE_NVIM_DATA/site/parser" "$NE_NVIM_DATA/site/parser-info" \
+    "$NE_NVIM_DATA/site/queries" "$NE_NVIM_DATA/mason"; do
     if [ -d "$d" ]; then data_dirs="$data_dirs $d"; fi
   done
 
