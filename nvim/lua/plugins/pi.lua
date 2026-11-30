@@ -68,11 +68,19 @@ end
 
 --- 切换到 pi 所在的 tmux 面板
 local function focus(s)
-  if s.tmuxPane and vim.env.TMUX then
-    tmux({ 'select-window', '-t', s.tmuxPane })
-    tmux({ 'select-pane', '-t', s.tmuxPane })
+  if not (s.tmuxPane and s.tmuxPane ~= vim.NIL and vim.env.TMUX) then
+    return
   end
+  -- pi 在另一个 tmux 会话里时先把当前客户端切过去
+  local theirs = tmux({ 'display-message', '-p', '-t', s.tmuxPane, '#{session_id}' })
+  local mine = vim.env.TMUX_PANE and tmux({ 'display-message', '-p', '-t', vim.env.TMUX_PANE, '#{session_id}' })
+  if theirs and theirs ~= '' and theirs ~= mine then
+    tmux({ 'switch-client', '-t', theirs })
+  end
+  tmux({ 'select-window', '-t', s.tmuxPane })
+  tmux({ 'select-pane', '-t', s.tmuxPane })
 end
+M.focus = focus
 
 -- ── 选择会话 ─────────────────────────────────────────────────────────────
 

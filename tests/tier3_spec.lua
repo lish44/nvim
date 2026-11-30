@@ -207,6 +207,40 @@ vim.schedule(function()
       msg and msg.text
     )
 
+    -- ── <C-e> 跨 tmux 会话切到 pi（独立 tmux 服务器 + 用 script 挂一个客户端）──
+    local T = { 'tmux', '-L', 'nvim-env-focustest' }
+    local function t(args)
+      return vim.trim(sh(vim.list_extend(vim.list_slice(T), args)).stdout or '')
+    end
+    t({ 'kill-server' })
+    t({ 'new-session', '-d', '-s', 'A', '-x', '100', '-y', '30' })
+    t({ 'new-session', '-d', '-s', 'B', '-x', '100', '-y', '30' })
+    t({ 'split-window', '-t', 'B' })
+    local pi_pane = t({ 'display-message', '-p', '-t', 'B:0.0', '#{pane_id}' })
+    local nv_pane = t({ 'display-message', '-p', '-t', 'A', '#{pane_id}' })
+    local sock = t({ 'display-message', '-p', '#{socket_path}' })
+    local holder = vim.system({
+      'sh',
+      '-c',
+      'sleep 15 | script -q /dev/null env -u TMUX TERM=xterm-256color tmux -L nvim-env-focustest attach -t A',
+    })
+    local attached = wait(5000, function()
+      return t({ 'list-clients', '-F', '#{client_session}' }) == 'A'
+    end)
+    local saved = { vim.env.TMUX, vim.env.TMUX_PANE }
+    vim.env.TMUX, vim.env.TMUX_PANE = sock .. ',0,0', nv_pane
+    pi.focus({ tmuxPane = pi_pane })
+    vim.env.TMUX, vim.env.TMUX_PANE = saved[1], saved[2]
+    local client = t({ 'list-clients', '-F', '#{client_session}' })
+    local active = t({ 'display-message', '-p', '-t', 'B', '#{pane_id}' })
+    check(
+      '<C-e> 跨 tmux 会话切到 pi 的面板',
+      attached and client == 'B' and active == pi_pane,
+      client .. ' ' .. active
+    )
+    t({ 'kill-server' })
+    holder:kill(9)
+
     -- ── Markdown ──
     vim.fn.writefile({ '# Title', '', '- one' }, NVT .. '/misc/notes.md')
     cmd('edit ' .. NVT .. '/misc/notes.md')
