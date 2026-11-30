@@ -68,8 +68,8 @@ M.local_lock = function()
   return vim.fs.joinpath(vim.fn.stdpath('config'), 'nvim-pack-lock.json')
 end
 
---- 把总锁文件里当前层需要的插件版本补进本机锁文件（只补缺少的项）。
---- 必须在第一次调用 vim.pack 之前执行。
+--- 用总锁文件里当前层插件的版本覆盖本机锁文件（总锁文件为准：git pull 之后本机锁文件跟着变）。
+--- 已装插件的实际版本不在这里改，由 :EnvSync 切换。必须在第一次调用 vim.pack 之前执行。
 local function seed_local_lock(names)
   local master = read_json(M.master_lock())
   if not master then
@@ -78,7 +78,7 @@ local function seed_local_lock(names)
   local lock = read_json(M.local_lock()) or { plugins = {} }
   local changed = false
   for _, name in ipairs(names) do
-    if lock.plugins[name] == nil and master.plugins[name] ~= nil then
+    if master.plugins[name] ~= nil and not vim.deep_equal(lock.plugins[name], master.plugins[name]) then
       lock.plugins[name] = master.plugins[name]
       changed = true
     end
@@ -128,8 +128,49 @@ vim.api.nvim_create_autocmd('VimLeavePre', {
   end,
 })
 
+M.names = {} -- 当前层的插件名
+
+--- 已装插件里实际版本和总锁文件不同的（git pull 之后需要同步的）
+function M.stale()
+  local master = read_json(M.master_lock()) or { plugins = {} }
+  local out = {}
+  for _, p in ipairs(vim.pack.get(M.names, { info = false })) do
+    local want = master.plugins[p.spec.name]
+    -- vim.pack.get 的 rev 来自锁文件，实际版本要问 git
+    local head = vim.system({ 'git', '-C', p.path, 'rev-parse', 'HEAD' }, { text = true }):wait()
+    if want and want.rev and vim.trim(head.stdout or '') ~= want.rev then
+      out[#out + 1] = p.spec.name
+    end
+  end
+  return out
+end
+
+--- 磁盘上有、但当前层不用的插件（降级或从模块里删掉之后留下的）
+function M.extras()
+  local mine = {}
+  for _, n in ipairs(M.names) do
+    mine[n] = true
+  end
+  local out = {}
+  for _, p in ipairs(vim.pack.get(nil, { info = false })) do
+    if not mine[p.spec.name] then
+      out[#out + 1] = p.spec.name
+    end
+  end
+  return out
+end
+
+--- 把已装插件切换到总锁文件的版本。force = true 时不弹确认（安装脚本用）
+function M.sync(force)
+  local stale = M.stale()
+  if #stale > 0 then
+    vim.pack.update(stale, { target = 'lockfile', force = force })
+  end
+  return stale
+end
+
 function M.setup()
-  local enabled, specs, names = {}, {}, {}
+  local enabled, specs, names = {}, {}, M.names
   for _, modname in ipairs(M.modules) do
     local ok, mod = pcall(require, 'plugins.' .. modname)
     if not ok then

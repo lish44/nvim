@@ -10,6 +10,7 @@ end
 return {
   tier = 1,
   parsers = parsers,
+  can_build = can_build,
   specs = { { src = 'https://github.com/nvim-treesitter/nvim-treesitter', version = 'main' } },
   on_change = function(ev)
     if ev.data.kind == 'update' then
@@ -22,8 +23,11 @@ return {
   setup = function()
     local ts = require('nvim-treesitter')
 
-    -- 只安装缺少的解析器（异步，不阻塞启动）
+    -- 只安装缺少的解析器（异步，不阻塞启动）。安装脚本自己调用并等待（core/provision.lua）
     vim.schedule(function()
+      if vim.g.nvim_env_provision then
+        return
+      end
       local installed = {}
       for _, p in ipairs(ts.get_installed()) do
         installed[p] = true

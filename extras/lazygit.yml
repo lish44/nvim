@@ -1,0 +1,13 @@
+# nvim-env 的 lazygit 按键：i 上移（与 nvim 的 i/k 对调一致），原来用 i 的功能改到 k
+keybinding:
+  universal:
+    prevItem-alt: i
+    scrollUpMain-alt1: I
+  files:
+    ignoreFile: k
+  branches:
+    viewGitFlowOptions: k
+  commits:
+    startInteractiveRebase: k
+  submodules:
+    init: k
