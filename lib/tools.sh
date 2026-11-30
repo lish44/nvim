@@ -310,7 +310,7 @@ install_sys() {
   case "$NE_PKG" in
     apt-get)
       run $NE_SUDO apt-get update -q
-      run $NE_SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -q $pkgs
+      run $NE_SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -q $pkgs
       ;;
     dnf | yum) run $NE_SUDO "$NE_PKG" install -y $pkgs ;;
     pacman) run $NE_SUDO pacman -S --needed --noconfirm $pkgs ;;

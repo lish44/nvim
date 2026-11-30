@@ -94,6 +94,10 @@ fi
 detect_platform
 detect_paths
 
+# 任何一步失败都会停下；重新运行会跳过已完成的部分
+set -E
+trap 'err "安装中断（退出码 $?）。处理上面的错误后重新运行 install.sh 即可继续"' ERR
+
 # 记下原始环境（判断 shell 配置要不要改），然后让本脚本能找到自己装的工具
 NE_ORIG_PATH=$PATH
 NE_ORIG_DOTNET_ROOT=${DOTNET_ROOT:-}
