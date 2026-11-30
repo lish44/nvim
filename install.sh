@@ -2,6 +2,8 @@
 # nvim-env 安装脚本（macOS / Linux）
 #
 #   一行安装：curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash -s -- --tier 2
+#   要走代理时，下载脚本的 curl 也要加：
+#     curl -x http://127.0.0.1:10809 -fsSL <同上> | bash -s -- --proxy http://127.0.0.1:10809 --tier 2
 #   在仓库里：./install.sh [--tier N] [--dry-run] [--check] [--uninstall] [--proxy URL] [--yes]
 #
 # 重新运行即升级：按仓库里的版本表升级脚本自己装的工具，同步插件，补装缺少的东西。
@@ -16,7 +18,9 @@ usage() {
   --check         只检查，不做任何修改
   --dry-run       显示要做的事，不实际执行
   --uninstall     卸载（逐项确认）
-  --proxy URL     下载走代理（也可以直接设置 HTTPS_PROXY / ALL_PROXY）
+  --proxy URL     下载走代理，推荐 HTTP 代理：http://127.0.0.1:10809
+                  也接受 socks5://（按 socks5h 远程解析域名），但 C# 工具（NuGet）不支持
+                  不加时使用环境里的 https_proxy / http_proxy
   --icons         终端有 Nerd Font，显示图标
   --no-icons      终端没有 Nerd Font，用纯文字
   -y, --yes       所有询问都回答"是"（自动化用）
@@ -50,7 +54,18 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# 代理：所有下载（curl、git、npm、go、dotnet、mason）都读这些环境变量。
+# socks5 改成 socks5h：由代理解析域名，避免本地 DNS 污染。npm 只读 https_proxy / http_proxy。
 if [ -n "$NE_PROXY" ]; then
+  case "$NE_PROXY" in
+    http://* | https://* | socks5h://*) ;;
+    socks5://* | socks://*) NE_PROXY="socks5h://${NE_PROXY#*://}" ;;
+    *://*)
+      echo "不支持的代理协议：${NE_PROXY}（用 http:// 或 socks5://）" >&2
+      exit 2
+      ;;
+    *) NE_PROXY="http://$NE_PROXY" ;;
+  esac
   export http_proxy=$NE_PROXY https_proxy=$NE_PROXY HTTP_PROXY=$NE_PROXY HTTPS_PROXY=$NE_PROXY
   export all_proxy=$NE_PROXY ALL_PROXY=$NE_PROXY
 fi
@@ -179,6 +194,25 @@ pick_icons() {
   fi
 }
 
+# 当前生效的代理（https 下载用的那个）
+proxy_now() { echo "${https_proxy:-${HTTPS_PROXY:-${all_proxy:-${ALL_PROXY:-}}}}"; }
+
+proxy_check() {
+  local p
+  p=$(proxy_now)
+  [ -n "$p" ] || return 0
+  # 只显示 协议://主机:端口，不显示用户名密码
+  say "  代理：$(echo "$p" | sed -E 's#://[^@/]*@#://#')"
+  case "$p" in
+    socks5h://*)
+      if [ "$NE_TIER" -ge 2 ]; then
+        warn "dotnet（NuGet）不支持 socks5h 代理：C# 工具（roslyn、csharpier）可能装不上"
+        say "    建议改用 HTTP 代理，例如 naiveproxy 再开一个 --listen=http://127.0.0.1:10809"
+      fi
+      ;;
+  esac
+}
+
 do_install() {
   local prev_tier prev_icons downgrade=0 rm_tools= rm_plugins= rm_mason= prune=0 t
   step "nvim-env（$NE_OS ${NE_ARCH}）"
@@ -189,6 +223,7 @@ do_install() {
   prev_icons=$(bootstrap_get icons)
   pick_tier "$prev_tier"
   pick_icons "$prev_icons"
+  proxy_check
 
   step "检查工具（第 $NE_TIER 层）"
   if ! plan_tools; then

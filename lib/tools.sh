@@ -314,18 +314,31 @@ install_homebrew() {
   state_set brew.installed 1
 }
 
+# 用 sudo 运行系统包管理器。sudo 默认清掉环境变量，所以把代理设置显式带过去
+sys_run() {
+  local envs=() v
+  for v in http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY; do
+    if [ -n "${!v:-}" ]; then envs+=("$v=${!v}"); fi
+  done
+  if [ "$NE_DRY" = 1 ]; then
+    run $NE_SUDO "$@" # dry-run 不打印代理（可能带密码）
+  else
+    run $NE_SUDO env ${envs[@]+"${envs[@]}"} "$@"
+  fi
+}
+
 install_sys() {
   local pkgs=$*
   [ -z "$pkgs" ] && return 0
   say "  用 $NE_PKG 安装：$pkgs"
   case "$NE_PKG" in
     apt-get)
-      run $NE_SUDO apt-get update -q
-      run $NE_SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -q $pkgs
+      sys_run apt-get -o Acquire::Retries=3 update -q
+      sys_run env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -q $pkgs
       ;;
-    dnf | yum) run $NE_SUDO "$NE_PKG" install -y $pkgs ;;
-    pacman) run $NE_SUDO pacman -S --needed --noconfirm $pkgs ;;
-    zypper) run $NE_SUDO zypper --non-interactive install $pkgs ;;
+    dnf | yum) sys_run "$NE_PKG" install -y $pkgs ;;
+    pacman) sys_run pacman -S --needed --noconfirm $pkgs ;;
+    zypper) sys_run zypper --non-interactive install $pkgs ;;
   esac
 }
 
