@@ -186,6 +186,15 @@ curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash 
 - lazygit 按键（第 3 层，`extras/lazygit.yml`）：配置里已有 `keybinding:` 时不改，提示手动合并。
 - pi（第 3 层）：`pi install <仓库>/pi`；把 `externalEditor` 设为 nvim（只在原来没设置时，卸载时恢复）。
 
+### 代理
+
+- `--proxy URL` 设置 `http_proxy` / `https_proxy` / `all_proxy`（含大写）。curl、git、npm、go、dotnet 和 nvim 里的 mason 都读这些变量。不加时用环境里已有的设置。
+- 推荐 HTTP 代理。`socks5://` 会自动改成 `socks5h://`（由代理解析域名，避免 DNS 污染），但 dotnet（NuGet）不支持 socks5h，C# 工具装不上，脚本会提前警告。naiveproxy 可以再开一个 `--listen=http://127.0.0.1:10809`。
+- sudo 会清掉环境变量，调用系统包管理器时把代理变量显式传过去。
+- 一行安装时，下载 install.sh 的 curl 也要加代理：`curl -x http://127.0.0.1:10809 -fsSL <url> | bash -s -- --proxy http://127.0.0.1:10809 --tier 2`。
+- 实测（lima 里用 iptables 禁止直连，只放行代理端口）：HTTP 代理全部成功；socks5 只有 C# 工具失败。
+- 安装后在 nvim 里补装工具（`:EnvTools`、`:Mason`）用的是 shell 里的代理设置，脚本不会写入代理。
+
 ### 卸载
 
 `--uninstall` 删除标记块、引导文件、pi 设置和状态文件；再逐项询问是否删除脚本安装的工具、插件和 mason 工具、clone 的仓库。系统包管理器装的软件、备份文件和撤销历史不删。
@@ -193,4 +202,5 @@ curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash 
 ### 测试
 
 - macOS：隔离 HOME（`HOME=/tmp/nvt/home ./install.sh --tier 3 --yes`），测试安装、重复运行、3→1 降级、1→3 升级、卸载，以及在安装出来的环境里跑第 1、2 层自检。
-- Linux：lima（Ubuntu 22.04 / 26.04，arm64）里一行安装第 2 层，然后跑第 1、2 层自检，包括 Go 和 C# 调试。
+- Linux：lima（Ubuntu 22.04 / 26.04，arm64）里一行安装第 2 层，然后跑第 1、2 层自检，包括 Go 和 C# 调试；22.04 上还在禁止直连的网络里只用 `--proxy` 装了一遍。
+- 安装失败（比如 mason 工具没装上）时脚本以 1 退出。
