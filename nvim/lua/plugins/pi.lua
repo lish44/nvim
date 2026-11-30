@@ -17,11 +17,15 @@ function M.dir()
   return vim.fs.joinpath(uv.os_homedir(), '.cache', 'pi-nvim')
 end
 
-local current -- 当前选中的会话的 pid
-
 --- 真实路径（macOS 的 /tmp 是 /private/tmp 的软链接，两边写法可能不同）
 local function real(p)
   return uv.fs_realpath(p) or p
+end
+
+-- 手动选过的会话：工作目录 -> pid。只记手动选择；自动匹配每次重新算（之后在本项目开了更合适的 pi 会被选中）
+local chosen = {}
+local function cwd_key()
+  return real(vim.fn.getcwd())
 end
 
 local function alive(pid)
@@ -128,11 +132,11 @@ function M.pick(list, cb)
   vim.ui.select(list, {
     prompt = '选择 pi 会话',
     format_item = function(s)
-      return (s.pid == current and '● ' or '  ') .. label(s)
+      return (s.pid == chosen[cwd_key()] and '● ' or '  ') .. label(s)
     end,
   }, function(s)
     if s then
-      current = s.pid
+      chosen[cwd_key()] = s.pid
       if cb then
         cb(s)
       else
@@ -142,15 +146,16 @@ function M.pick(list, cb)
   end)
 end
 
---- 找到要通信的会话：已选择的 > 工作目录匹配的唯一最佳项 > 让用户选
+--- 找到要通信的会话：当前工作目录下手动选过的 > 工作目录匹配的唯一最佳项 > 让用户选
 function M.resolve(cb)
   local list = M.sessions()
+  local key = cwd_key()
   for _, s in ipairs(list) do
-    if s.pid == current then
+    if s.pid == chosen[key] then
       return cb(s)
     end
   end
-  current = nil
+  chosen[key] = nil
   if #list == 0 then
     return M.pick(list)
   end
@@ -166,7 +171,6 @@ function M.resolve(cb)
     end
   end
   if best and ties == 1 then
-    current = best.pid
     return cb(best)
   end
   M.pick(list, cb)
@@ -227,7 +231,9 @@ function M.deliver(kind, text)
     end
     M.request(s, { type = kind, text = text }, function(err, res)
       if err or not (res and res.ok) then
-        current = nil
+        if chosen[cwd_key()] == s.pid then
+          chosen[cwd_key()] = nil
+        end
         vim.notify(
           '发给 pi 失败：' .. tostring(err or (res and res.error)),
           vim.log.levels.ERROR,

@@ -112,6 +112,51 @@ vim.schedule(function()
     check('清理已退出进程的登记文件', vim.uv.fs_stat(stale) == nil, 'stale file kept')
     os.remove(fake)
 
+    -- 多项目：用存活的 sleep 进程充当假 pi（socket 借用真 pi 的，只测选择逻辑）
+    local fakes = {}
+    local function fake_pi(cwd)
+      local proc = vim.system({ 'sleep', '120' })
+      local path = PI_DIR .. '/' .. proc.pid .. '.json'
+      vim.fn.writefile({ vim.json.encode({ pid = proc.pid, cwd = cwd, socket = s.socket }) }, path)
+      fakes[#fakes + 1] = { proc = proc, path = path }
+      return proc.pid
+    end
+    local function resolve_pid()
+      local got
+      pi.resolve(function(x)
+        got = x.pid
+      end)
+      return got
+    end
+    local orig_select = vim.ui.select
+    local picks = 0
+    vim.ui.select = function(items, opts, on_choice)
+      picks = picks + 1
+      for _, it in ipairs(items) do
+        if it.cwd:find('cs%-sample') then
+          return on_choice(it)
+        end
+      end
+      on_choice(nil)
+    end
+    local cs1 = fake_pi(NVT .. '/cs-sample')
+    vim.fn.chdir(NVT .. '/cs-sample')
+    check('多项目：按工作目录选对应项目的 pi', resolve_pid() == cs1 and picks == 0, picks)
+    vim.fn.chdir(NVT .. '/go-sample')
+    check('多项目：切回另一个项目后选回那里的 pi', resolve_pid() == s.pid and picks == 0, picks)
+    local cs2 = fake_pi(NVT .. '/cs-sample')
+    vim.fn.chdir(NVT .. '/cs-sample')
+    local first = resolve_pid()
+    check('同项目两个 pi：弹出选择', picks == 1 and (first == cs1 or first == cs2), picks)
+    check('同项目两个 pi：记住选择不再弹出', resolve_pid() == first and picks == 1, picks)
+    vim.fn.chdir(NVT .. '/go-sample')
+    check('记住的选择不影响别的项目', resolve_pid() == s.pid and picks == 1, picks)
+    vim.ui.select = orig_select
+    for _, f in ipairs(fakes) do
+      f.proc:kill(9)
+      os.remove(f.path)
+    end
+
     local pong
     pi.request(s, { type = 'ping' }, function(e, r)
       pong = { e, r }
