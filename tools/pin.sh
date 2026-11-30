@@ -9,8 +9,9 @@ trap 'rm -f "$tmp"/dl; rmdir "$tmp"' EXIT
 out="$ROOT/lib/pins.txt.new"
 {
   echo "# 由 tools/pin.sh 生成，不要手改。格式：工具 版本 架构 sha256"
-  for tool in $NE_PINNED_TOOLS; do
-    eval "v=\$NE_VER_$tool"
+  for item in $NE_PINNED_TOOLS $NE_PIN_EXTRA; do
+    tool=${item%%:*}
+    if [ "$item" = "$tool" ]; then eval "v=\$NE_VER_$tool"; else v=${item#*:}; fi
     for arch in x86_64 arm64; do
       url=$(pin_url "$tool" "$v" "$arch")
       echo "下载 $url" >&2

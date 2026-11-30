@@ -12,7 +12,11 @@ NE_VER_go=1.27.4;        NE_MIN_go=1.26.0
 NE_VER_node=26.13.1;     NE_MIN_node=20.0.0
 NE_VER_dotnet=10.0.404;  NE_MIN_dotnet=10.0.100 # 需要 10.x 的 SDK（roslyn / netcoredbg 按 .NET 10 测试）
 NE_MIN_git=2.27.0
-NE_GLIBC_treesitter=2.39 # 官方发布的 tree-sitter CLI 需要的 glibc（Ubuntu 24.04 / Debian 13 起）
+# tree-sitter 0.26 起的官方 Linux 版需要 glibc 2.39（Ubuntu 24.04 / Debian 13 起）。
+# glibc 更旧时改用能运行的最后一版 0.25.10：nvim-treesitter 文档要求 0.26.1，
+# 但我们用的解析器都只调用 `tree-sitter build`（编译 src/*.c），两个版本行为相同。
+NE_GLIBC_treesitter=2.39
+NE_VER_treesitter_compat=0.25.10; NE_MIN_treesitter_compat=0.25.0
 NE_MIN_tmux=3.0
 NE_MIN_lazygit=0.44.0
 NE_MIN_pi=1.6.0
@@ -47,3 +51,5 @@ pin_url() {
 
 # 需要 pin 的工具（Linux 上下载安装的）
 NE_PINNED_TOOLS="nvim rg fd treesitter go node"
+# tools/pin.sh 额外计算的版本（工具:版本）
+NE_PIN_EXTRA="treesitter:$NE_VER_treesitter_compat"
