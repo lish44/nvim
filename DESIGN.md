@@ -6,7 +6,7 @@
 
 | 层 | 内容 | 外部依赖 |
 |---|---|---|
-| 1 基础编辑 | i/k 对调与全部自定义键位、Nord 主题、mini.tabline/statusline、which-key、snacks（picker/explorer/scroll/words/indent/notifier/input）、flash、treesitter 高亮与 `<CR>` 扩选、持久撤销、外部修改自动刷新、`tt`/`W` | nvim ≥ 0.12、git、rg、fd；curl + tar + tree-sitter CLI ≥ 0.26.1 + C 编译器（可选，用于编译解析器；缺少时只用 nvim 自带的 c/lua/markdown/vim/vimdoc 解析器） |
+| 1 基础编辑 | i/k 对调与全部自定义键位、Nord 主题、mini.tabline/statusline、which-key、snacks（picker/explorer/scroll/words/indent/notifier/input）、flash、treesitter 高亮与 `<CR>` 扩选、持久撤销、外部修改自动刷新、`tt`/`W` | nvim ≥ 0.12、git、rg、fd；curl + tar + tree-sitter CLI + C 编译器（可选，用于编译解析器；缺少时只用 nvim 自带的 c/lua/markdown/vim/vimdoc 解析器） |
 | 2 开发和调试 | LSP（Go/Lua/C#/Bash/Proto/Markdown）、blink.cmp、conform 格式化、智能 `gd`、aerial、gitsigns、nvim-dap（delve / netcoredbg）、统一的运行/测试/调试键 | Go、.NET SDK、node、curl、unzip |
 | 3 完整 | pi 集成（自研）、lazygit、Markdown 渲染/预览/片段/bullets、Unity 调试、pi 外部编辑器设为 nvim | pi、lazygit |
 
@@ -16,8 +16,10 @@
 
 ```
 nvim-env/
-├── install.sh            # 唯一入口（阶段 4）
-├── lib/                  # 安装脚本工具函数
+├── install.sh            # 唯一入口
+├── lib/                  # 安装脚本：common / detect / versions / pins.txt / tools / deploy
+├── tools/pin.sh          # 改版本表后重新生成 lib/pins.txt（sha256）
+├── tests/                # 各层自检
 ├── nvim/                 # 配置本体
 │   ├── init.lua          # 入口：由本机引导文件调用
 │   ├── pack-lock.json    # 总锁文件：所有层插件的版本
@@ -137,14 +139,58 @@ nvim-env/
 - Unity：nvim-dap-unity。有 `ProjectSettings/ProjectVersion.txt` 的项目里 F5 / `<leader>dr` 附加到 Unity 编辑器；vstuc 适配器在第一次打开 Unity 项目的 C# 文件时后台下载（`:NvimDapUnityInstall` 手动）。
 - 自检：`NVIM_ENV_TIER=3 NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/tier3_spec.lua'`。在独立 tmux 会话里启动真实 pi，加载 `tests/pi_capture.ts` 拦截消息，不调用模型。
 
-## 5. 安装脚本（阶段 4）
+## 5. 安装脚本
 
-`./install.sh --tier N [--dry-run] [--check] [--uninstall] [--proxy URL]`
+```
+./install.sh [--tier N] [--check] [--dry-run] [--uninstall] [--proxy URL] [--icons|--no-icons] [-y]
+curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash -s -- --tier 2
+```
 
-- 识别 OS/架构/包管理器；macOS 用 Homebrew，Linux 全部装在用户目录（`~/.local`），只有 gcc 在有 sudo 时走系统包管理器。
-- 已有工具版本够用就直接用，不够或没有才装。
-- 部署前备份；升级只补装；降级列出可删除内容和空间，确认后才删。
-- 修改 shell / tmux / lazygit / pi 配置前逐项询问，先备份，改动用标记包裹，卸载时精确删除。
-- 支持 `HTTPS_PROXY` / `ALL_PROXY` 和 `--proxy`。
-- 安装时询问终端是否有 Nerd Font。
-- 一行安装：`curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash -s -- --tier 2`
+- 不带 `--tier` 时沿用上次的层级（第一次会询问）。`-y` 对所有询问回答默认值，`--dry-run` 只显示要做的事。
+- 一行安装时把仓库 clone 到 `~/.local/share/nvim-env` 再运行其中的 install.sh；在已有 clone 里运行就用那个位置。`NVIM_ENV_REPO` / `NVIM_ENV_BRANCH` / `NVIM_ENV_DIR` 可改来源。
+- 中途失败会停下并提示；处理后重新运行即可，已完成的部分会跳过。
+
+### 流程
+
+1. 识别系统：OS、架构、包管理器、sudo、glibc；不支持 musl（Alpine）和 Windows。Linux 上 `--tier 3` 直接拒绝。
+2. 检查工具，列出计划（已有 / 安装 / 升级 / 跳过），确认后安装。
+3. 层级降低时列出不再需要的插件、mason 工具和占用空间，确认后删除。
+4. 部署配置（见下）。
+5. 用 `nvim --headless` 运行 `core/provision.lua`：按锁文件同步插件、编译 treesitter 解析器、装 mason 工具（第 2 层起）。输出 `OK` / `WARN` / `FAIL` 行，由脚本转成中文提示。
+6. `--check` 只做检查，不改任何东西。
+
+### 工具从哪里来
+
+| | macOS | Linux |
+|---|---|---|
+| git、C 编译器 | Xcode 命令行工具 | 系统包管理器（apt / dnf / yum / pacman / zypper，需要 sudo，先询问） |
+| tmux、curl、unzip、libicu | Homebrew | 系统包管理器 |
+| nvim、rg、fd、tree-sitter、go、node | Homebrew（跟随最新稳定版） | 按 `lib/versions.sh` 的固定版本下载到 `~/.local/opt/nvim-env/<工具>-<版本>`，校验 `lib/pins.txt` 的 sha256，软链接到 `~/.local/bin` |
+| .NET SDK | `dotnet-install.sh` 装到 `~/.dotnet` | 同左 |
+| lazygit、pi（第 3 层） | Homebrew / npm | — |
+
+- 已有工具版本够用就直接用；只升级或删除脚本自己装的（记录在 `~/.config/nvim-env/state`）。
+- 没有 sudo 时跳过系统包，并提示手动安装。
+- 旧 glibc 的兼容处理：
+  - tree-sitter 0.26 起的官方 Linux 版需要 glibc 2.39。更旧的系统（如 Ubuntu 22.04）改用 0.25.10；我们的解析器只需要 `tree-sitter build`，两个版本相同。
+  - netcoredbg 3.2 需要 glibc 2.38，更旧的系统由 mason 固定装 3.1.3（`plugins/mason.lua`）。在 `:Mason` 里手动升级后，下次启动会自动换回来。
+- 升级固定版本：改 `lib/versions.sh`，运行 `tools/pin.sh`，在 lima 里测试后提交。其他机器 `git pull && ./install.sh`。
+
+### 部署的配置
+
+全部先询问、先备份（`<文件>.nvim-env-bak-<时间>`，每个文件只备份一次），改动用 `# >>> nvim-env >>>` / `# <<< nvim-env <<<` 包裹。
+
+- `~/.config/nvim/init.lua`：引导文件。已有的非 nvim-env 配置整个目录改名为 `.bak-<时间>`。
+- `~/.config/nvim-env/env.sh`：PATH（`~/.local/bin`、go、`~/.dotnet`、`~/go/bin`）、`DOTNET_ROOT`、`EDITOR`。只有当前环境缺这些设置时，才在 `$SHELL` 对应的 `~/.zshrc` 或 `~/.bashrc` 里加一行 `source`。
+- `~/.tmux.conf`：每层都写（`extras/tmux.conf`）。复制模式的 `y` 在 macOS 上用 pbcopy，在 Linux 上用 OSC 52。
+- lazygit 按键（第 3 层，`extras/lazygit.yml`）：配置里已有 `keybinding:` 时不改，提示手动合并。
+- pi（第 3 层）：`pi install <仓库>/pi`；把 `externalEditor` 设为 nvim（只在原来没设置时，卸载时恢复）。
+
+### 卸载
+
+`--uninstall` 删除标记块、引导文件、pi 设置和状态文件；再逐项询问是否删除脚本安装的工具、插件和 mason 工具、clone 的仓库。系统包管理器装的软件、备份文件和撤销历史不删。
+
+### 测试
+
+- macOS：隔离 HOME（`HOME=/tmp/nvt/home ./install.sh --tier 3 --yes`），测试安装、重复运行、3→1 降级、1→3 升级、卸载，以及在安装出来的环境里跑第 1、2 层自检。
+- Linux：lima（Ubuntu 22.04 / 26.04，arm64）里一行安装第 2 层，然后跑第 1、2 层自检，包括 Go 和 C# 调试。
