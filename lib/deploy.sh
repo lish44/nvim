@@ -15,6 +15,23 @@ bootstrap_get() {
 
 lua_str() { printf "'%s'" "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")"; }
 
+# 引导文件里记录的语言：空格分隔的列表；选了"无"时输出 none；没有记录（旧版本或只装过第 1 层）时输出空
+bootstrap_langs() {
+  local v
+  bootstrap_is_ours || return 0
+  grep -q "^ *langs = {" "$(bootstrap_file)" || return 0
+  v=$(sed -n "s/^ *langs = {\(.*\)},.*/\1/p" "$(bootstrap_file)" | head -n 1 | tr -d "'," | xargs)
+  echo "${v:-none}"
+}
+
+# lua 表：{ 'go', 'lua' }
+langs_lua() {
+  local l out=
+  for l in $1; do out="$out '$l',"; done
+  out=${out%,}
+  echo "{${out} }"
+}
+
 deploy_bootstrap() {
   local f dir bak
   f=$(bootstrap_file)
@@ -26,8 +43,13 @@ deploy_bootstrap() {
     run mv "$dir" "$bak"
     state_set backup.nvim "$bak"
   fi
+  local langs_line=
+  if [ "${NE_LANGS_RECORD:-0}" = 1 ]; then
+    langs_line="
+  langs = $(langs_lua "$NE_LANGS"), -- 第 2 层起支持的语言（install.sh --langs 修改）"
+  fi
   if [ "$NE_DRY" = 1 ]; then
-    say "  [dry-run] 写入 ${f}（第 $NE_TIER 层，图标 ${NE_ICONS}）"
+    say "  [dry-run] 写入 ${f}（第 $NE_TIER 层，图标 ${NE_ICONS}${langs_line:+，语言 $(langs_labels "$NE_LANGS")}）"
     return
   fi
   mkdir -p "$dir"
@@ -36,7 +58,7 @@ deploy_bootstrap() {
 vim.g.nvim_env = {
   root = $(lua_str "$NE_ROOT"), -- 仓库位置
   tier = $NE_TIER, -- 1 基础编辑 / 2 开发和调试 / 3 完整
-  icons = $NE_ICONS, -- 终端没有 Nerd Font 时改为 false
+  icons = $NE_ICONS, -- 终端没有 Nerd Font 时改为 false${langs_line}
 }
 dofile(vim.g.nvim_env.root .. '/nvim/init.lua')
 EOF
@@ -54,7 +76,7 @@ in_orig_path() {
 env_sh_content() {
   NE_ENV_NEEDED=0
   echo '# nvim-env 生成（install.sh 会覆盖，自己的设置写在 shell 配置里）'
-  if [ "$NE_OS" = linux ] || [ -n "$(ls "$NE_BIN" 2>/dev/null)" ]; then
+  if [ "$NE_OS" = linux ] || [ -n "$(ls "$NE_BIN" 2>/dev/null || true)" ]; then
     echo 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac'
     if [ -d "$NE_BIN" ] && ! in_orig_path "$NE_BIN"; then NE_ENV_NEEDED=1; fi
   fi
@@ -62,14 +84,16 @@ env_sh_content() {
     echo "eval \"\$($NE_BREW shellenv)\""
     NE_ENV_NEEDED=1
   fi
-  if [ "$NE_TIER" -ge 2 ]; then
-    case "$(dotnet_exe)" in
+  if [ "$NE_TIER" -ge 2 ] && lang_on cs; then
+    case "$(dotnet_exe || true)" in
       "$NE_DOTNET"/*)
         echo 'export DOTNET_ROOT="$HOME/.dotnet"'
         echo 'case ":$PATH:" in *":$DOTNET_ROOT:"*) ;; *) export PATH="$DOTNET_ROOT:$DOTNET_ROOT/tools:$PATH" ;; esac'
         if [ -z "${NE_ORIG_DOTNET_ROOT:-}" ] || ! in_orig_path "$NE_DOTNET"; then NE_ENV_NEEDED=1; fi
         ;;
     esac
+  fi
+  if [ "$NE_TIER" -ge 2 ] && lang_on go; then
     echo 'case ":$PATH:" in *":$HOME/go/bin:"*) ;; *) export PATH="$PATH:$HOME/go/bin" ;; esac'
   fi
   echo 'export EDITOR="${EDITOR:-nvim}"'

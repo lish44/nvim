@@ -1,5 +1,7 @@
 -- mason：安装语言服务、格式化工具和调试器到 stdpath('data')/mason。
 -- 已经在 PATH 里的工具直接用，不重复安装（比如用 go install 装过的 gopls）。
+local env = require('core.env')
+
 local M = {
   tier = 2,
   specs = { { src = 'https://github.com/mason-org/mason.nvim', version = vim.version.range('*') } },
@@ -24,29 +26,31 @@ local function netcoredbg_version()
   end
 end
 
--- 可执行文件名 -> mason 包名
-M.tools = {
-  { exe = 'gopls', pkg = 'gopls' },
-  { exe = 'goimports', pkg = 'goimports' },
-  { exe = 'gofumpt', pkg = 'gofumpt' },
-  { exe = 'dlv', pkg = 'delve' },
-  { exe = 'lua-language-server', pkg = 'lua-language-server' },
-  { exe = 'stylua', pkg = 'stylua' },
-  { exe = 'bash-language-server', pkg = 'bash-language-server' },
-  { exe = 'buf', pkg = 'buf' },
-  { exe = 'marksman', pkg = 'marksman' },
-  { exe = 'roslyn-language-server', pkg = 'roslyn-language-server' },
-  { exe = 'csharpier', pkg = 'csharpier' },
-    -- macOS arm64 没有官方 netcoredbg，由 netcoredbg-macOS-arm64.nvim 提供（见 plugins/dap.lua）
-  not is_mac_arm and { exe = 'netcoredbg', pkg = 'netcoredbg', version = netcoredbg_version() } or nil,
-}
+-- 全部工具：可执行文件名、mason 包名、所属语言
 -- version：必须装这个版本（装了别的版本也算缺少，会重装）
+M.all_tools = {
+  { exe = 'gopls', pkg = 'gopls', lang = 'go' },
+  { exe = 'goimports', pkg = 'goimports', lang = 'go' },
+  { exe = 'gofumpt', pkg = 'gofumpt', lang = 'go' },
+  { exe = 'dlv', pkg = 'delve', lang = 'go' },
+  { exe = 'lua-language-server', pkg = 'lua-language-server', lang = 'lua' },
+  { exe = 'stylua', pkg = 'stylua', lang = 'lua' },
+  { exe = 'bash-language-server', pkg = 'bash-language-server', lang = 'bash' },
+  { exe = 'buf', pkg = 'buf', lang = 'proto' },
+  { exe = 'marksman', pkg = 'marksman', lang = 'markdown' },
+  { exe = 'roslyn-language-server', pkg = 'roslyn-language-server', lang = 'cs' },
+  { exe = 'csharpier', pkg = 'csharpier', lang = 'cs' },
+    -- macOS arm64 没有官方 netcoredbg，由 netcoredbg-macOS-arm64.nvim 提供（见 plugins/dap.lua）
+  not is_mac_arm and { exe = 'netcoredbg', pkg = 'netcoredbg', lang = 'cs', version = netcoredbg_version() } or nil,
+}
+-- 当前选中的语言要用的工具
+M.tools = env.filter(M.all_tools)
 
 --- 返回缺少的工具（不在 PATH 里，mason 也没装）
 function M.missing()
   local registry = require('mason-registry')
   local out = {}
-  for _, t in pairs(M.tools) do
+  for _, t in ipairs(M.tools) do
     if t.version then
       local ok, pkg = pcall(registry.get_package, t.pkg)
       if not ok or pkg:get_installed_version() ~= t.version then
@@ -57,6 +61,51 @@ function M.missing()
     end
   end
   return out
+end
+
+--- mason 装了、但当前语言选择不再需要的工具（只看 all_tools 里的，用户自己装的其他包不管）
+function M.extras()
+  local registry = require('mason-registry')
+  local want = {}
+  for _, t in ipairs(M.tools) do
+    want[t.pkg] = true
+  end
+  local out = {}
+  for _, t in pairs(M.all_tools) do
+    if not want[t.pkg] and registry.is_installed(t.pkg) then
+      out[#out + 1] = t.pkg
+    end
+  end
+  return out
+end
+
+--- 卸载 mason 包。done(failed_names) 在全部结束后调用。
+function M.remove(names, done)
+  local registry = require('mason-registry')
+  local remaining, failed = #names, {}
+  if remaining == 0 then
+    return done({})
+  end
+  for _, name in ipairs(names) do
+    local ok, err = pcall(function()
+      registry.get_package(name):uninstall({}, function(success)
+        if not success then
+          failed[#failed + 1] = name
+        end
+        remaining = remaining - 1
+        if remaining == 0 then
+          done(failed)
+        end
+      end)
+    end)
+    if not ok then
+      failed[#failed + 1] = name .. '（' .. tostring(err) .. '）'
+      remaining = remaining - 1
+      if remaining == 0 then
+        done(failed)
+      end
+    end
+  end
 end
 
 --- 异步安装缺少的工具。done(failed_names) 在全部结束后调用。

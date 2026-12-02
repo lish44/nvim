@@ -9,11 +9,77 @@
 
 NE_NPM_PI=@earendil-works/pi-coding-agent
 
-# 各层需要的工具（按安装顺序）
+# ── 语言（第 2 层起可选）────────────────────────────────────────────────────
+# 显示顺序按占用从大到小。nvim 那边的对照见 nvim/lua/core/env.lua 和各插件模块的 lang 字段。
+NE_ALL_LANGS="cs go bash proto markdown lua"
+
+lang_label() {
+  case "$1" in
+    cs) echo "C#" ;;
+    go) echo "Go" ;;
+    bash) echo "Bash" ;;
+    proto) echo "Proto" ;;
+    markdown) echo "Markdown" ;;
+    lua) echo "Lua" ;;
+  esac
+}
+
+# 选这种语言要装的东西和大约占用
+lang_desc() {
+  case "$1" in
+    cs) echo ".NET SDK、roslyn、csharpier、netcoredbg  约 1.1G" ;;
+    go) echo "Go 工具链、gopls、delve、goimports、gofumpt  约 350M" ;;
+    bash) echo "bash-language-server  约 30M，另需 node 80–230M（第 3 层本来就装）" ;;
+    proto) echo "buf  约 45M" ;;
+    markdown) echo "marksman  约 45M；第 3 层还有渲染和浏览器预览" ;;
+    lua) echo "lua-language-server、stylua  约 30M" ;;
+  esac
+}
+
+lang_on() { case " $NE_LANGS " in *" $1 "*) return 0 ;; esac; return 1; }
+
+# "go,lua" / "all" / "none" -> 按 NE_ALL_LANGS 顺序排列的、空格分隔的列表；有不认识的名字时报错
+langs_norm() {
+  local arg x l out= want=" "
+  arg=$(echo "$1" | tr 'A-Z,' 'a-z ')
+  for x in $arg; do
+    case "$x" in
+      all) want=" $NE_ALL_LANGS " ;;
+      none) ;;
+      cs | c# | csharp) want="$want cs " ;;
+      go | golang) want="$want go " ;;
+      bash | sh | shell) want="$want bash " ;;
+      proto | protobuf) want="$want proto " ;;
+      markdown | md) want="$want markdown " ;;
+      lua) want="$want lua " ;;
+      *) die "--langs 里有不认识的语言：${x}（可选：go lua markdown proto bash cs，或 all / none）" ;;
+    esac
+  done
+  for l in $NE_ALL_LANGS; do
+    case "$want" in *" $l "*) out="$out $l" ;; esac
+  done
+  echo "${out# }"
+}
+
+langs_labels() {
+  local l out=
+  for l in $1; do out="${out}、$(lang_label "$l")"; done
+  out=${out#、}
+  echo "${out:-无}"
+}
+
+# 各层需要的工具（按安装顺序）。第 2 层起按语言选择（NE_LANGS）增减
 tools_for_tier() {
   [ "$1" -ge 1 ] || return 0
   local t="git curl tar cc tmux nvim rg fd treesitter"
-  if [ "$1" -ge 2 ]; then t="$t unzip icu go node dotnet"; fi
+  if [ "$1" -ge 2 ]; then
+    t="$t unzip"
+    if lang_on cs; then t="$t icu"; fi
+    if lang_on go; then t="$t go"; fi
+    # node：bash-language-server 和 pi（第 3 层）要用
+    if lang_on bash || [ "$1" -ge 3 ]; then t="$t node"; fi
+    if lang_on cs; then t="$t dotnet"; fi
+  fi
   if [ "$1" -ge 3 ]; then t="$t lazygit pi"; fi
   for x in $t; do
     # icu 只在 Linux 上需要单独装

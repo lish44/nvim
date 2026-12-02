@@ -3,6 +3,7 @@
 -- vstuc 约 30MB，只在第一次打开 Unity 项目的 C# 文件时在后台下载；也可以手动 :NvimDapUnityInstall。
 local M = {
   tier = 3,
+  lang = 'cs',
   specs = { { src = 'https://github.com/ownself/nvim-dap-unity', version = vim.version.range('*') } },
 }
 

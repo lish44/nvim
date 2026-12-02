@@ -2,6 +2,9 @@
 --   <leader>rr 运行  <leader>rs 停止  <leader>rb 构建
 --   <leader>tt 光标处的测试  <leader>tf 当前文件的测试  <leader>tc 覆盖率  <leader>tl 重跑上次
 -- 输出在底部的终端窗口里，窗口里按 q 停止并关闭。
+-- 没选的语言（vim.g.nvim_env.langs）按这些键时提示去安装。
+local env = require('core.env')
+
 local M = { tier = 2, specs = {} }
 
 -- ── 终端窗口 ───────────────────────────────────────────────────────────────
@@ -324,7 +327,15 @@ end
 
 -- ── 分派 ──────────────────────────────────────────────────────────────────
 
-local langs = { go = go, cs = cs }
+local langs = {}
+if env.lang('go') then
+  langs.go = go
+end
+if env.lang('cs') then
+  langs.cs = cs
+end
+-- 选了对应语言时这些文件类型有运行 / 测试 / 调试功能（markdown 预览在第 3 层）
+local would_support = { go = true, cs = true, markdown = env.has(3) }
 
 --- 其他模块注册文件类型（如 markdown 的 <leader>rr 预览）。impl 里缺的操作会提示不支持。
 function M.register(ft, impl)
@@ -333,6 +344,9 @@ end
 
 local function lang(fn_name)
   local l = langs[vim.bo.filetype]
+  if not l and would_support[vim.bo.filetype] and not env.need_lang() then
+    return nil
+  end
   if not (l and l[fn_name]) then
     vim.notify('当前文件类型不支持这个操作：' .. vim.bo.filetype, vim.log.levels.WARN)
     return nil

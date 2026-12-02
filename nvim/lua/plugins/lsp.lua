@@ -1,5 +1,6 @@
 -- LSP：Go（gopls）、Lua（lua_ls）、C#（roslyn.nvim）、Bash（bashls）、Proto（buf_ls）、Markdown（marksman）。
 -- 服务器的默认配置来自 nvim-lspconfig 的 lsp/*.lua，这里只覆盖需要改的部分。
+-- 只启用选中语言的服务器（vim.g.nvim_env.langs）。
 -- 内置默认键保留：grn 重命名、gra 代码操作、grr 引用、gri 实现、grt 类型定义、gO 文档符号、[d ]d 诊断。
 local env = require('core.env')
 
@@ -7,7 +8,7 @@ local M = {
   tier = 2,
   specs = {
     { src = 'https://github.com/neovim/nvim-lspconfig', version = vim.version.range('*') },
-    'https://github.com/seblyng/roslyn.nvim',
+    { src = 'https://github.com/seblyng/roslyn.nvim', lang = 'cs' },
   },
 }
 
@@ -109,18 +110,25 @@ local function setup_servers()
   })
 
   -- C#：roslyn.nvim 会自动 enable，这里只调设置
-  require('roslyn').setup({ broad_search = true })
-  vim.lsp.config('roslyn', {
-    settings = {
-      ['csharp|completion'] = { dotnet_show_completion_items_from_unimported_namespaces = true },
-      ['csharp|background_analysis'] = {
-        dotnet_analyzer_diagnostics_scope = 'openFiles',
-        dotnet_compiler_diagnostics_scope = 'openFiles',
+  if env.lang('cs') then
+    require('roslyn').setup({ broad_search = true })
+    vim.lsp.config('roslyn', {
+      settings = {
+        ['csharp|completion'] = { dotnet_show_completion_items_from_unimported_namespaces = true },
+        ['csharp|background_analysis'] = {
+          dotnet_analyzer_diagnostics_scope = 'openFiles',
+          dotnet_compiler_diagnostics_scope = 'openFiles',
+        },
       },
-    },
-  })
+    })
+  end
 
-  vim.lsp.enable({ 'gopls', 'lua_ls', 'bashls', 'buf_ls', 'marksman' })
+  local servers = { go = 'gopls', lua = 'lua_ls', bash = 'bashls', proto = 'buf_ls', markdown = 'marksman' }
+  for _, l in ipairs(env.all_langs) do
+    if servers[l] and env.lang(l) then
+      vim.lsp.enable(servers[l])
+    end
+  end
 end
 
 -- ── 键位 ──────────────────────────────────────────────────────────────────

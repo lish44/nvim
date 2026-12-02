@@ -4,7 +4,7 @@
 #   一行安装：curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash -s -- --tier 2
 #   要走代理时，下载脚本的 curl 也要加：
 #     curl -x http://127.0.0.1:10809 -fsSL <同上> | bash -s -- --proxy http://127.0.0.1:10809 --tier 2
-#   在仓库里：./install.sh [--tier N] [--dry-run] [--check] [--uninstall] [--proxy URL] [--yes]
+#   在仓库里：./install.sh [--tier N] [--langs LIST] [--dry-run] [--check] [--uninstall] [--proxy URL] [--yes]
 #
 # 重新运行即升级：按仓库里的版本表升级脚本自己装的工具，同步插件，补装缺少的东西。
 set -eu
@@ -15,6 +15,8 @@ usage() {
 
   --tier N        安装第 N 层：1 基础编辑 / 2 开发和调试 / 3 完整（只支持 macOS）
                   不指定时沿用上次的层级，第一次安装会询问
+  --langs LIST    第 2 层起支持的语言，逗号分隔：go,lua,markdown,proto,bash,cs
+                  也可以是 all（全部）或 none。不指定时沿用上次的选择，第一次会询问
   --check         只检查，不做任何修改
   --dry-run       显示要做的事，不实际执行
   --uninstall     卸载（逐项确认）
@@ -31,6 +33,7 @@ EOF
 # ── 参数 ──────────────────────────────────────────────────────────────────
 NE_MODE=install
 NE_TIER=
+NE_LANGS_ARG=
 NE_ICONS=
 NE_PROXY=
 NE_DRY=0
@@ -40,6 +43,8 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --tier) NE_TIER=${2:-}; shift ;;
     --tier=*) NE_TIER=${1#*=} ;;
+    --langs) NE_LANGS_ARG=${2:-}; [ -n "$NE_LANGS_ARG" ] || NE_LANGS_ARG=none; shift ;;
+    --langs=*) NE_LANGS_ARG=${1#*=}; [ -n "$NE_LANGS_ARG" ] || NE_LANGS_ARG=none ;;
     --check) NE_MODE=check ;;
     --dry-run) NE_DRY=1 ;;
     --uninstall) NE_MODE=uninstall ;;
@@ -134,14 +139,17 @@ nvim_provision() {
     say "  [dry-run] nvim --headless：$steps"
     return 0
   fi
-  NVIM_APPNAME=$NE_APPNAME NVIM_ENV_TIER=$tier nvim --headless --cmd 'let g:nvim_env_provision = 1' \
+  local langs
+  langs=$(echo "$NE_LANGS" | tr ' ' ',')
+  NVIM_APPNAME=$NE_APPNAME NVIM_ENV_TIER=$tier NVIM_ENV_LANGS=${langs:-none} \
+    nvim --headless --cmd 'let g:nvim_env_provision = 1' \
     -c "lua require('core.provision').run('$steps')" </dev/null 2>&1 | tr '\r' '\n' | {
     while IFS= read -r line; do
       case "$line" in
         'OK '*) ok "${line#OK }" ;;
         'WARN '*) warn "${line#WARN }" ;;
         'FAIL '*) printf '  %s✗%s %s\n' "$C_R" "$C_0" "${line#FAIL }" ;;
-        'EXTRA '*) echo "$line" ;;
+        'EXTRA '* | 'MASON '*) echo "$line" ;;
         E[0-9]*:* | *Error* | *error:*) printf '  %s%s%s\n' "$C_D" "$line" "$C_0" ;;
       esac
     done
@@ -150,11 +158,18 @@ nvim_provision() {
   return "$rc"
 }
 
-# 当前层不用的插件
-plugin_extras() {
+# 当前层和语言选择不用的插件和 mason 工具：设置 X_PLUGINS、X_MASON（空格分隔）
+X_PLUGINS=
+X_MASON=
+nvim_extras() {
+  local out
+  X_PLUGINS=
+  X_MASON=
   [ "$NE_DRY" = 1 ] && return 0
   have nvim && bootstrap_is_ours || return 0
-  nvim_provision extras "$1" | sed -n 's/^EXTRA //p' | tr '\n' ' '
+  out=$(nvim_provision extras "$1" || true)
+  X_PLUGINS=$(echo "$out" | sed -n 's/^EXTRA //p' | tr '\n' ' ')
+  X_MASON=$(echo "$out" | sed -n 's/^MASON //p' | tr '\n' ' ')
 }
 
 # ── 安装 / 升级 ───────────────────────────────────────────────────────────
@@ -182,6 +197,58 @@ pick_tier() {
   fi
 }
 
+# 语言：--langs > 上次的选择 > 询问（第 1 层不问）。设置 NE_LANGS 和 NE_LANGS_RECORD（是否写进引导文件）
+pick_langs() {
+  local prev=$1 l i ans n ok drop
+  NE_LANGS_RECORD=1
+  if [ -n "$NE_LANGS_ARG" ]; then
+    NE_LANGS=$(langs_norm "$NE_LANGS_ARG") || exit 2
+  elif [ -n "$prev" ]; then
+    NE_LANGS=$(langs_norm "$prev")
+    if [ "$NE_TIER" -ge 2 ]; then say "  沿用上次的语言：$(langs_labels "$NE_LANGS")（用 --langs 修改）"; fi
+    return
+  elif [ "$NE_TIER" -lt 2 ]; then
+    NE_LANGS=$NE_ALL_LANGS
+    NE_LANGS_RECORD=0 # 第 1 层用不到；以后升到第 2 层时再问
+    return
+  else
+    say "  选择第 2 层支持的语言（没选的语言照样有语法高亮，但没有补全、跳转、格式化和调试）："
+    i=1
+    for l in $NE_ALL_LANGS; do
+      say "    $i $(printf '%-9s' "$(lang_label "$l")") $(lang_desc "$l")"
+      i=$((i + 1))
+    done
+    if [ "$NE_YES" = 1 ] || [ "$NE_DRY" = 1 ]; then
+      NE_LANGS=$NE_ALL_LANGS
+      say "  输入要去掉的编号 [自动：全选]"
+    else
+      has_tty || die "需要选择语言，但没有终端。请用 --langs 指定（见 --help）。"
+      while :; do
+        printf '  %s输入要去掉的编号（空格分隔），直接回车全选：%s ' "$C_B" "$C_0" >/dev/tty
+        IFS= read -r ans </dev/tty || ans=
+        ok=1
+        drop=" "
+        for n in $(echo "$ans" | tr ',，' '  '); do
+          case "$n" in
+            [1-6]) drop="$drop$n " ;;
+            *) ok=0 ;;
+          esac
+        done
+        [ "$ok" = 1 ] && break
+        say "  只能输入 1–6 的编号"
+      done
+      NE_LANGS=
+      i=1
+      for l in $NE_ALL_LANGS; do
+        case "$drop" in *" $i "*) ;; *) NE_LANGS="$NE_LANGS $l" ;; esac
+        i=$((i + 1))
+      done
+      NE_LANGS=${NE_LANGS# }
+    fi
+  fi
+  if [ "$NE_TIER" -ge 2 ]; then say "  语言：$(langs_labels "$NE_LANGS")"; fi
+}
+
 pick_icons() {
   local prev=$1
   [ -n "$NE_ICONS" ] && return
@@ -205,7 +272,7 @@ proxy_check() {
   say "  代理：$(echo "$p" | sed -E 's#://[^@/]*@#://#')"
   case "$p" in
     socks5h://*)
-      if [ "$NE_TIER" -ge 2 ]; then
+      if [ "$NE_TIER" -ge 2 ] && lang_on cs; then
         warn "dotnet（NuGet）不支持 socks5h 代理：C# 工具（roslyn、csharpier）可能装不上"
         say "    建议改用 HTTP 代理，例如 naiveproxy 再开一个 --listen=http://127.0.0.1:10809"
       fi
@@ -214,14 +281,17 @@ proxy_check() {
 }
 
 do_install() {
-  local prev_tier prev_icons downgrade=0 rm_tools= rm_plugins= rm_mason= prune=0 t
+  local prev_tier prev_icons prev_langs downgrade=0 rm_tools= rm_plugins= rm_mason= rm_mason_pkgs= prune=0 t
+  local dropped= l
   step "nvim-env（$NE_OS ${NE_ARCH}）"
   say "  仓库：$NE_ROOT"
   if [ "$NE_DRY" = 1 ]; then say "  ${C_Y}dry-run：只显示要做的事${C_0}"; fi
   prev_tier=$(state_get tier)
   if [ -z "$prev_tier" ]; then prev_tier=$(bootstrap_get tier); fi
   prev_icons=$(bootstrap_get icons)
+  prev_langs=$(bootstrap_langs)
   pick_tier "$prev_tier"
+  pick_langs "$prev_langs"
   pick_icons "$prev_icons"
   proxy_check
 
@@ -230,19 +300,34 @@ do_install() {
     [ "$NE_DRY" = 1 ] || die "有无法自动安装的依赖（✗），处理后重新运行"
   fi
 
-  # 降级：列出不再需要的东西
-  if [ -n "$prev_tier" ] && [ "$NE_TIER" -lt "$prev_tier" ]; then
-    downgrade=1
+  # 降级或去掉了语言：列出不再需要的东西（上次没记录语言时按全选算）
+  if [ -n "$prev_tier" ] && [ "$NE_TIER" -ge 2 ]; then
+    for l in $(langs_norm "${prev_langs:-all}"); do
+      if ! lang_on "$l"; then dropped="$dropped $l"; fi
+    done
+  fi
+  if [ -n "$prev_tier" ] && { [ "$NE_TIER" -lt "$prev_tier" ] || [ -n "$dropped" ]; }; then
+    if [ "$NE_TIER" -lt "$prev_tier" ]; then downgrade=1; fi
     rm_tools=$(tools_removable "$NE_TIER")
-    rm_plugins=$(plugin_extras "$NE_TIER")
-    if [ "$NE_TIER" -lt 2 ] && [ -d "$NE_NVIM_DATA/mason" ]; then rm_mason=$NE_NVIM_DATA/mason; fi
-    if [ -n "$rm_tools$rm_plugins$rm_mason" ]; then
-      step "从第 $prev_tier 层降到第 $NE_TIER 层，以下内容不再需要"
+    nvim_extras "$NE_TIER"
+    rm_plugins=$X_PLUGINS
+    rm_mason_pkgs=$X_MASON
+    if [ "$NE_TIER" -lt 2 ] && [ -d "$NE_NVIM_DATA/mason" ]; then
+      rm_mason=$NE_NVIM_DATA/mason
+      rm_mason_pkgs=
+    fi
+    if [ -n "$rm_tools$rm_plugins$rm_mason$rm_mason_pkgs" ]; then
+      if [ "$downgrade" = 1 ]; then
+        step "从第 $prev_tier 层降到第 $NE_TIER 层，以下内容不再需要"
+      else
+        step "去掉了 $(langs_labels "$dropped")，以下内容不再需要"
+      fi
       for t in $rm_tools; do
         say "  - $(tool_label "$t")：$(tool_where "$t")  $(tool_size "$t")"
       done
       if [ -n "$rm_plugins" ]; then say "  - 插件：$rm_plugins"; fi
       if [ -n "$rm_mason" ]; then say "  - mason 工具：$rm_mason  $(size_of "$rm_mason")"; fi
+      if [ -n "$rm_mason_pkgs" ]; then say "  - mason 工具：$rm_mason_pkgs"; fi
       ask "安装时一起删除这些？" n && prune=1
     fi
   fi
@@ -314,8 +399,11 @@ do_check() {
     exit 1
   fi
   NE_TIER=$tier
+  NE_LANGS=$(langs_norm "${NE_LANGS_ARG:-$(bootstrap_langs)}") || exit 2
+  if [ -z "$NE_LANGS_ARG" ] && [ -z "$(bootstrap_langs)" ]; then NE_LANGS=$NE_ALL_LANGS; fi
   say "  仓库：$NE_ROOT"
   say "  层级：$tier"
+  if [ "$tier" -ge 2 ]; then say "  语言：$(langs_labels "$NE_LANGS")"; fi
 
   step "工具"
   plan_tools || bad=1

@@ -7,6 +7,7 @@ vim.g.bullets_enabled_file_types = { 'markdown', 'text', 'gitcommit' }
 
 local M = {
   tier = 3,
+  lang = 'markdown',
   specs = {
     { src = 'https://github.com/MeanderingProgrammer/render-markdown.nvim', version = vim.version.range('*') },
     { src = 'https://github.com/brianhuster/live-preview.nvim', version = vim.version.range('*') },

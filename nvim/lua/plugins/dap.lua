@@ -14,8 +14,8 @@ local M = {
     'https://github.com/mfussenegger/nvim-dap',
     'https://github.com/nvim-neotest/nvim-nio',
     'https://github.com/rcarriga/nvim-dap-ui',
-    'https://github.com/leoluz/nvim-dap-go',
-    is_mac_arm and arm_dbg or nil,
+    { src = 'https://github.com/leoluz/nvim-dap-go', lang = 'go' },
+    is_mac_arm and { src = arm_dbg, lang = 'cs' } or nil,
   },
 }
 
@@ -195,8 +195,12 @@ function M.setup()
   local dap = require('dap')
   setup_ui(dap)
   setup_signs()
-  setup_go(dap)
-  setup_cs(dap)
+  if env.lang('go') then
+    setup_go(dap)
+  end
+  if env.lang('cs') then
+    setup_cs(dap)
+  end
 
   local runner = require('plugins.runner')
   local function map(lhs, rhs, desc)

@@ -120,6 +120,15 @@ nvim-env/
 - 图标：默认开启（需要 Nerd Font），引导文件中 `icons = false` 切换成纯文字。
 - 不做 AI 行内补全；pi 通过 tmux 分屏 + 自研 socket 扩展协作。
 
+### 语言选择（第 2 层起）
+
+- 可选：Go、Lua、Markdown、Proto、Bash、C#，默认全选。引导文件里 `langs = { 'go', 'lua' }`，`NVIM_ENV_LANGS=go,lua` 可临时覆盖（测试用）。没有 `langs` 时按全选处理。
+- 一张表驱动：插件模块和 spec 可带 `lang` 字段（`core/pack.lua` 按它过滤），mason 工具表 `plugins/mason.lua` 的 `all_tools` 也按 `lang` 分。LSP、格式化、调试配置只启用选中的语言。
+- 安装脚本按语言推导依赖（`lib/tools.sh` 的 `tools_for_tier`）：C# 才装 .NET 和 libicu，Go 才装 Go 工具链，node 只在选了 Bash 或第 3 层（pi）时装。Unity 跟随 C#，Markdown 的渲染 / 预览插件跟随 Markdown。
+- treesitter 解析器始终全部安装（共 11M），没选的语言照样有语法高亮。
+- 没选的语言平时不提示；在它的文件里按运行 / 测试 / 调试 / 格式化键时提示“没有安装 X 支持，运行 install.sh --langs 添加”。保存时不格式化。`:EnvInfo` 列出已选和未选的语言。
+- 自检：`NVIM_ENV_TIER=3 NVIM_ENV_LANGS=go,lua NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/langs_spec.lua'`。
+
 ### 第 3 层
 
 **pi 集成**（`pi/` 扩展 + `plugins/pi.lua`）：
@@ -142,11 +151,12 @@ nvim-env/
 ## 5. 安装脚本
 
 ```
-./install.sh [--tier N] [--check] [--dry-run] [--uninstall] [--proxy URL] [--icons|--no-icons] [-y]
+./install.sh [--tier N] [--langs LIST] [--check] [--dry-run] [--uninstall] [--proxy URL] [--icons|--no-icons] [-y]
 curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash -s -- --tier 2
 ```
 
-- 不带 `--tier` 时沿用上次的层级（第一次会询问）。`-y` 对所有询问回答默认值，`--dry-run` 只显示要做的事。
+- 不带 `--tier` 时沿用上次的层级（第一次会询问）。
+- `--langs go,lua,markdown,proto,bash,cs`（或 `all` / `none`）选第 2 层起支持的语言。不带时沿用上次的选择；第一次装第 2 / 3 层时列出各语言和占用，输入要去掉的编号，回车全选。`-y` 第一次全选。`-y` 对所有询问回答默认值，`--dry-run` 只显示要做的事。
 - 一行安装时把仓库 clone 到 `~/.local/share/nvim-env` 再运行其中的 install.sh；在已有 clone 里运行就用那个位置。`NVIM_ENV_REPO` / `NVIM_ENV_BRANCH` / `NVIM_ENV_DIR` 可改来源。
 - 中途失败会停下并提示；处理后重新运行即可，已完成的部分会跳过。
 
@@ -154,7 +164,7 @@ curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash 
 
 1. 识别系统：OS、架构、包管理器、sudo、glibc；不支持 musl（Alpine）和 Windows。Linux 上 `--tier 3` 直接拒绝。
 2. 检查工具，列出计划（已有 / 安装 / 升级 / 跳过），确认后安装。
-3. 层级降低时列出不再需要的插件、mason 工具和占用空间，确认后删除。
+3. 层级降低或去掉了语言时，列出不再需要的东西（脚本装的工具如 `~/.dotnet`、插件、mason 工具）和占用空间，确认后删除。用户自己装的不动。
 4. 部署配置（见下）。
 5. 用 `nvim --headless` 运行 `core/provision.lua`：按锁文件同步插件、编译 treesitter 解析器、装 mason 工具（第 2 层起）。输出 `OK` / `WARN` / `FAIL` 行，由脚本转成中文提示。
 6. `--check` 只做检查，不改任何东西。
@@ -181,7 +191,7 @@ curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash 
 全部先询问、先备份（`<文件>.nvim-env-bak-<时间>`，每个文件只备份一次），改动用 `# >>> nvim-env >>>` / `# <<< nvim-env <<<` 包裹。
 
 - `~/.config/nvim/init.lua`：引导文件。已有的非 nvim-env 配置整个目录改名为 `.bak-<时间>`。
-- `~/.config/nvim-env/env.sh`：PATH（`~/.local/bin`、go、`~/.dotnet`、`~/go/bin`）、`DOTNET_ROOT`、`EDITOR`。只有当前环境缺这些设置时，才在 `$SHELL` 对应的 `~/.zshrc` 或 `~/.bashrc` 里加一行 `source`。
+- `~/.config/nvim-env/env.sh`：PATH（`~/.local/bin`；选了 C# 时 `~/.dotnet` 和 `DOTNET_ROOT`，选了 Go 时 `~/go/bin`）、`EDITOR`。只有当前环境缺这些设置时，才在 `$SHELL` 对应的 `~/.zshrc` 或 `~/.bashrc` 里加一行 `source`。
 - `~/.tmux.conf`：每层都写（`extras/tmux.conf`）。复制模式的 `y` 在 macOS 上用 pbcopy，在 Linux 上用 OSC 52。
 - lazygit 按键（第 3 层，`extras/lazygit.yml`）：配置里已有 `keybinding:` 时不改，提示手动合并。
 - pi（第 3 层）：`pi install <仓库>/pi`；把 `externalEditor` 设为 nvim（只在原来没设置时，卸载时恢复）。
@@ -202,5 +212,6 @@ curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash 
 ### 测试
 
 - macOS：隔离 HOME（`HOME=/tmp/nvt/home ./install.sh --tier 3 --yes`），测试安装、重复运行、3→1 降级、1→3 升级、卸载，以及在安装出来的环境里跑第 1、2 层自检。
+- 语言选择：隔离 HOME 里 `--langs go,lua` 安装、沿用、加上 / 去掉 Proto（删除 mason 里的 buf）、去掉 Go（删除 nvim-dap-go）、降到第 1 层后再升级时沿用语言。
 - Linux：lima（Ubuntu 22.04 / 26.04，arm64）里一行安装第 2 层，然后跑第 1、2 层自检，包括 Go 和 C# 调试；22.04 上还在禁止直连的网络里只用 `--proxy` 装了一遍。
 - 安装失败（比如 mason 工具没装上）时脚本以 1 退出。

@@ -2,8 +2,8 @@
 --   nvim --headless --cmd 'let g:nvim_env_provision = 1' -c 'lua require("core.provision").run("sync,parsers,tools")'
 -- 步骤：
 --   sync    已装插件切换到总锁文件的版本（启动时 vim.pack.add 已经装好缺少的插件）
---   extras  列出当前层不用的插件（每行 "EXTRA 名字"）
---   prune   删除当前层不用的插件
+--   extras  列出当前层和语言选择不用的插件（每行 "EXTRA 名字"）和 mason 工具（每行 "MASON 名字"）
+--   prune   删除上面这些
 --   parsers 编译缺少的 treesitter 解析器（需要 tree-sitter CLI 和 C 编译器）
 --   tools   用 mason 安装缺少的语言服务 / 格式化 / 调试工具（第 2 层起）
 --   status  只检查，不修改：插件、解析器、mason 工具是否齐全
@@ -67,9 +67,20 @@ function steps.sync()
   end
 end
 
+--- mason 里装着、但语言选择不再需要的工具（第 1 层整个 mason 目录由安装脚本删除）
+local function mason_extras()
+  if not env.has(2) then
+    return {}
+  end
+  return require('plugins.mason').extras()
+end
+
 function steps.extras()
   for _, name in ipairs(pack.extras()) do
     io.stdout:write('\nEXTRA ' .. name .. '\n')
+  end
+  for _, name in ipairs(mason_extras()) do
+    io.stdout:write('\nMASON ' .. name .. '\n')
   end
 end
 
@@ -78,6 +89,23 @@ function steps.prune()
   if #extras > 0 then
     vim.pack.del(extras, { force = true })
     out('OK', '已删除插件：' .. table.concat(extras, ', '))
+  end
+  local mx = mason_extras()
+  if #mx > 0 then
+    local result
+    require('plugins.mason').remove(mx, function(failed_pkgs)
+      result = failed_pkgs
+    end)
+    if not vim.wait(5 * 60 * 1000, function()
+      return result ~= nil
+    end, 200) then
+      return out('FAIL', '删除 mason 工具超时')
+    end
+    if #result > 0 then
+      out('FAIL', '删除 mason 工具失败：' .. table.concat(result, ', '))
+    else
+      out('OK', '已删除 mason 工具：' .. table.concat(mx, ', '))
+    end
   end
 end
 
@@ -94,7 +122,10 @@ function steps.parsers()
     if #none == 0 then
       return out('OK', 'treesitter：使用 nvim 自带的解析器')
     end
-    return out('WARN', '缺少 tree-sitter CLI 或 C 编译器，这些语言没有 treesitter 解析器：' .. table.concat(none, ', '))
+    return out(
+      'WARN',
+      '缺少 tree-sitter CLI 或 C 编译器，这些语言没有 treesitter 解析器：' .. table.concat(none, ', ')
+    )
   end
   ts.install(todo):wait(15 * 60 * 1000)
   local left = missing()
@@ -141,6 +172,10 @@ function steps.status()
   local extras = pack.extras()
   if #extras > 0 then
     out('WARN', '当前层不用的插件（:EnvSync 可删除）：' .. table.concat(extras, ', '))
+  end
+  local mx = mason_extras()
+  if #mx > 0 then
+    out('WARN', '没选的语言的 mason 工具（重新运行 install.sh 可删除）：' .. table.concat(mx, ', '))
   end
   local mp = unavailable(missing_parsers())
   if #mp > 0 then

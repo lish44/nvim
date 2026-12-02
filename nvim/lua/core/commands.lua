@@ -9,6 +9,16 @@ vim.api.nvim_create_user_command('EnvInfo', function()
     '  图标：' .. (env.icons and '开' or '关'),
     '  本机锁文件：' .. require('core.pack').local_lock(),
   }
+  if env.has(2) then
+    local on, off = {}, {}
+    for _, l in ipairs(env.all_langs) do
+      table.insert(env.lang(l) and on or off, env.lang_label[l])
+    end
+    lines[#lines + 1] = '  语言：' .. (#on > 0 and table.concat(on, '、') or '无')
+    if #off > 0 then
+      lines[#lines + 1] = '  未选：' .. table.concat(off, '、') .. '（install.sh --langs 修改）'
+    end
+  end
   vim.notify(table.concat(lines, '\n'), vim.log.levels.INFO)
 end, { desc = '显示 nvim-env 信息' })
 

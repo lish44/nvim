@@ -3,7 +3,9 @@
 -- 插件模块（lua/plugins/<name>.lua）格式：
 --   return {
 --     tier = 1,                      -- 从第几层开始启用
---     specs = { 'https://github.com/owner/repo', { src = ..., version = ... } },
+--     lang = 'cs',                   -- 可选：只在选了这种语言时启用
+--     specs = { 'https://github.com/owner/repo', { src = ..., version = ..., lang = 'go' } },
+--                                    -- spec 里的 lang：只在选了这种语言时安装
 --     on_change = function(ev) end,  -- 可选：PackChanged 时调用（install / update）
 --     setup = function() end,        -- 可选：插件加入 runtimepath 后调用
 --   }
@@ -35,6 +37,19 @@ M.modules = {
   'markdown',
   'unity',
 }
+
+--- 模块里当前语言选择下要用的 spec（去掉 lang 字段再交给 vim.pack）
+local function active_specs(mod)
+  local out = {}
+  for _, spec in ipairs(env.filter(mod.specs or {})) do
+    if type(spec) == 'table' and spec.lang then
+      spec = vim.deepcopy(spec)
+      spec.lang = nil
+    end
+    out[#out + 1] = spec
+  end
+  return out
+end
 
 local function spec_name(spec)
   local src = type(spec) == 'table' and spec.src or spec
@@ -175,9 +190,10 @@ function M.setup()
     local ok, mod = pcall(require, 'plugins.' .. modname)
     if not ok then
       vim.notify('nvim-env: 加载 plugins.' .. modname .. ' 失败\n' .. mod, vim.log.levels.ERROR)
-    elseif env.has(mod.tier or 1) then
+    elseif env.has(mod.tier or 1) and (mod.lang == nil or env.lang(mod.lang)) then
       enabled[#enabled + 1] = mod
-      for _, spec in ipairs(mod.specs or {}) do
+      mod.active_specs = active_specs(mod)
+      for _, spec in ipairs(mod.active_specs) do
         specs[#specs + 1] = spec
         names[#names + 1] = spec_name(spec)
       end
@@ -189,7 +205,7 @@ function M.setup()
     callback = function(ev)
       for _, mod in ipairs(enabled) do
         if mod.on_change then
-          for _, spec in ipairs(mod.specs or {}) do
+          for _, spec in ipairs(mod.active_specs) do
             if spec_name(spec) == ev.data.spec.name then
               pcall(mod.on_change, ev)
             end
