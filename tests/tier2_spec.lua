@@ -1,5 +1,5 @@
 -- 第 2 层自检（需要网络之外的完整开发环境：go、dotnet、mason 工具）：
---   NVIM_ENV_TIER=2 NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/tier2_spec.lua'
+--   NVIM_ENV_TIER=2 nvim --headless -c 'luafile tests/tier2_spec.lua'
 -- 示例项目由 tests/fixtures.sh 生成到 $NVT（默认 /tmp/nvt）。
 local NVT = vim.env.NVT or '/tmp/nvt'
 local results, failed = {}, 0

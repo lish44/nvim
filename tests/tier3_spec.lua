@@ -1,6 +1,6 @@
 -- 第 3 层自检：pi 集成（真实 pi 进程 + 拦截消息的测试扩展，不调用模型）、Markdown、lazygit、Unity。
 --   tests/fixtures.sh
---   NVIM_ENV_TIER=3 NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/tier3_spec.lua'
+--   NVIM_ENV_TIER=3 nvim --headless -c 'luafile tests/tier3_spec.lua'
 -- 需要 tmux（pi 在一个独立的 tmux 会话里运行，测试结束后关闭）。
 local NVT = vim.env.NVT or '/tmp/nvt'
 local REPO = vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, 'S').source:sub(2), ':p')))

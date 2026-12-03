@@ -31,7 +31,7 @@ nvim-env/
 
 ### 本机目录（不进仓库）
 
-`~/.config/nvim`（开发期为 `~/.config/nvim-new`）是**本机目录，不是软链接**：
+`~/.config/nvim` 是**本机目录，不是软链接**：
 
 ```
 ~/.config/nvim/
@@ -116,7 +116,7 @@ nvim-env/
 - Go 调试一律按包编译；去掉了 nvim-dap-go 自带的 `program = "${file}"` 配置（只编译当前文件，同包符号会 undefined）。
 - C# 测试调试由 roslyn 启动测试进程，再用 netcoredbg 附加。
 - nvim-dap / nio / dap-ui 的 tag 多年未更新，跟踪默认分支，版本由锁文件固定。
-- 自检：`tests/fixtures.sh` 生成示例 Go / C# 项目，`NVIM_ENV_TIER=2 NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/tier2_spec.lua'`。
+- 自检：`tests/fixtures.sh` 生成示例 Go / C# 项目，`NVIM_ENV_TIER=2 nvim --headless -c 'luafile tests/tier2_spec.lua'`。
 - 图标：默认开启（需要 Nerd Font），引导文件中 `icons = false` 切换成纯文字。
 - 不做 AI 行内补全；pi 通过 tmux 分屏 + 自研 socket 扩展协作。
 
@@ -127,7 +127,7 @@ nvim-env/
 - 安装脚本按语言推导依赖（`lib/tools.sh` 的 `tools_for_tier`）：C# 才装 .NET 和 libicu，Go 才装 Go 工具链，node 只在选了 Bash 或第 3 层（pi）时装。Unity 跟随 C#，Markdown 的渲染 / 预览插件跟随 Markdown。
 - treesitter 解析器始终全部安装（共 11M），没选的语言照样有语法高亮。
 - 没选的语言平时不提示；在它的文件里按运行 / 测试 / 调试 / 格式化键时提示“没有安装 X 支持，运行 install.sh --langs 添加”。保存时不格式化。`:EnvInfo` 列出已选和未选的语言。
-- 自检：`NVIM_ENV_TIER=3 NVIM_ENV_LANGS=go,lua NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/langs_spec.lua'`。
+- 自检：`NVIM_ENV_TIER=3 NVIM_ENV_LANGS=go,lua nvim --headless -c 'luafile tests/langs_spec.lua'`。
 
 ### 第 3 层
 
@@ -146,7 +146,7 @@ nvim-env/
 - lazygit：`<C-g>` 用 snacks.lazygit 浮动打开，沿用用户自己的 lazygit 配置。
 - Markdown：render-markdown（无图标时用纯文字标记）、live-preview.nvim（纯 Lua，不需要 node）、bullets.vim（markdown / text / gitcommit）。片段沿用旧配置。
 - Unity：nvim-dap-unity。有 `ProjectSettings/ProjectVersion.txt` 的项目里 F5 / `<leader>dr` 附加到 Unity 编辑器；vstuc 适配器在第一次打开 Unity 项目的 C# 文件时后台下载（`:NvimDapUnityInstall` 手动）。
-- 自检：`NVIM_ENV_TIER=3 NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/tier3_spec.lua'`。在独立 tmux 会话里启动真实 pi，加载 `tests/pi_capture.ts` 拦截消息，不调用模型。
+- 自检：`NVIM_ENV_TIER=3 nvim --headless -c 'luafile tests/tier3_spec.lua'`。在独立 tmux 会话里启动真实 pi，加载 `tests/pi_capture.ts` 拦截消息，不调用模型。
 
 ## 5. 安装脚本
 

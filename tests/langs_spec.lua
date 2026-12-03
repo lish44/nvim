@@ -1,5 +1,5 @@
 -- 语言选择自检：只选 Go 和 Lua 时，其他语言的插件、LSP、格式化、调试都不启用，按相关键时提示。
---   NVIM_ENV_TIER=3 NVIM_ENV_LANGS=go,lua NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/langs_spec.lua'
+--   NVIM_ENV_TIER=3 NVIM_ENV_LANGS=go,lua nvim --headless -c 'luafile tests/langs_spec.lua'
 local results, failed = {}, 0
 
 local function check(name, ok, detail)

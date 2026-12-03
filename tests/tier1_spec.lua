@@ -1,4 +1,4 @@
--- 第 1 层自检：NVIM_APPNAME=nvim-new nvim --headless -c 'luafile tests/tier1_spec.lua'
+-- 第 1 层自检：nvim --headless -c 'luafile tests/tier1_spec.lua'
 -- 逐项检查键位语义，结果输出到 stdout，失败时以非零状态退出。
 local results, failed = {}, 0
 
