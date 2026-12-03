@@ -18,7 +18,8 @@ return {
       explorer = { enabled = true, replace_netrw = true },
       indent = { enabled = true, animate = { enabled = false } },
       input = { enabled = true },
-      notifier = { enabled = true },
+      -- 只显示 INFO 及以上（snacks 默认连 DEBUG 也弹，比如 nvim-dap-unity 每次启动的“vstuc 未安装”）
+      notifier = { enabled = true, level = vim.log.levels.INFO },
       scroll = { enabled = true },
       words = { enabled = true },
       picker = {
