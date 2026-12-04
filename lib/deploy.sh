@@ -93,8 +93,15 @@ env_sh_content() {
         ;;
     esac
   fi
-  if [ "$NE_TIER" -ge 2 ] && lang_on go; then
-    echo 'case ":$PATH:" in *":$HOME/go/bin:"*) ;; *) export PATH="$PATH:$HOME/go/bin" ;; esac'
+  if [ "$NE_TIER" -ge 2 ] && lang_on go && command -v go >/dev/null 2>&1; then
+    # 用 go 实际的 bin 目录（GOBIN，否则 GOPATH 第一项/bin；默认 ~/go/bin）
+    local gobin gobin_sh
+    gobin=$(go env GOBIN 2>/dev/null || true)
+    [ -n "$gobin" ] || gobin="$(go env GOPATH 2>/dev/null | cut -d: -f1)/bin"
+    [ "$gobin" != /bin ] || gobin="$HOME/go/bin"
+    case "$gobin" in "$HOME"/*) gobin_sh="\$HOME${gobin#"$HOME"}" ;; *) gobin_sh=$gobin ;; esac
+    echo "case \":\$PATH:\" in *\":$gobin_sh:\"*) ;; *) export PATH=\"\$PATH:$gobin_sh\" ;; esac"
+    if ! in_orig_path "$gobin"; then NE_ENV_NEEDED=1; fi
   fi
   echo 'export EDITOR="${EDITOR:-nvim}"'
 }

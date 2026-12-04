@@ -191,7 +191,7 @@ curl -fsSL https://raw.githubusercontent.com/lish44/nvim/main/install.sh | bash 
 全部先询问、先备份（`<文件>.nvim-env-bak-<时间>`，每个文件只备份一次），改动用 `# >>> nvim-env >>>` / `# <<< nvim-env <<<` 包裹。
 
 - `~/.config/nvim/init.lua`：引导文件。已有的非 nvim-env 配置整个目录改名为 `.bak-<时间>`。
-- `~/.config/nvim-env/env.sh`：PATH（`~/.local/bin`；选了 C# 时 `~/.dotnet` 和 `DOTNET_ROOT`，选了 Go 时 `~/go/bin`）、`EDITOR`。只有当前环境缺这些设置时，才在 `$SHELL` 对应的 `~/.zshrc` 或 `~/.bashrc` 里加一行 `source`。
+- `~/.config/nvim-env/env.sh`：PATH（`~/.local/bin`；选了 C# 时 `~/.dotnet` 和 `DOTNET_ROOT`，选了 Go 时 `go env` 给出的 bin 目录：`GOBIN`，否则 `GOPATH` 第一项的 `bin`，默认 `~/go/bin`）、`EDITOR`。只有当前环境缺这些设置时，才在 `$SHELL` 对应的 `~/.zshrc` 或 `~/.bashrc` 里加一行 `source`。
 - `~/.tmux.conf`：每层都写（`extras/tmux.conf`）。复制模式的 `y` 在 macOS 上用 pbcopy，在 Linux 上用 OSC 52。
 - lazygit 按键（第 3 层，`extras/lazygit.yml`）：配置里已有 `keybinding:` 时不改，提示手动合并。
 - pi（第 3 层）：`pi install <仓库>/pi`；把 `externalEditor` 设为 nvim（只在原来没设置时，卸载时恢复）。
